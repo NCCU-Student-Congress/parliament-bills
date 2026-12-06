@@ -3,3 +3,5 @@ Disallow: /admin
 Disallow: /login
 Disallow: /cosign
 Disallow: /proposals/new
+
+Sitemap: https://bills.nccusc.org/sitemap.xml
