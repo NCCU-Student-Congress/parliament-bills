@@ -27,10 +27,6 @@
       </ol>
     </nav>
 
-    <div v-if="error" class="mb-6 rounded-lg border border-red-200 bg-red-50 p-4 print:hidden">
-      <p class="text-red-700">{{ error.message || '載入資料失敗' }}</p>
-    </div>
-
     <div v-if="pending" class="flex items-center justify-center py-12 print:hidden">
       <div class="h-8 w-8 animate-spin rounded-full border-b-2 border-primary"></div>
       <span class="ml-2 text-gray-600">載入中...</span>
@@ -44,7 +40,7 @@
       {{ actionError }}
     </div>
 
-    <div v-if="!pending && !error && bill" class="space-y-6">
+    <div v-if="!pending && bill" class="space-y-6">
       <div
         class="rounded-lg border border-gray-200 bg-white p-6 shadow-sm print:border-0 print:shadow-none"
       >
@@ -331,7 +327,7 @@
 
 <script setup lang="ts">
   import { computed, ref } from 'vue';
-  import { createError, useFetch, useHead, useRoute } from '#app';
+  import { createError, useFetch, useRoute } from '#app';
   import { CheckIcon, PencilIcon, XMarkIcon } from '@heroicons/vue/24/outline';
   import type {
     Bill,
@@ -357,9 +353,14 @@
   }
 
   const route = useRoute();
-  const id = computed(() => parseInt(route.params.id as string, 10));
+  const id = computed(() => {
+    const value = route.params.id;
+    if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value)) return NaN;
+    const parsed = Number(value);
+    return Number.isSafeInteger(parsed) ? parsed : NaN;
+  });
 
-  if (!id.value || isNaN(id.value)) {
+  if (!Number.isSafeInteger(id.value)) {
     throw createError({
       statusCode: 404,
       statusMessage: 'Not Found',
@@ -378,6 +379,10 @@
     useSessions(),
     useCommittees(),
   ]);
+  if (error.value) throw createError(error.value);
+  if (!bill.value) {
+    throw createError({ statusCode: 404, statusMessage: 'Not Found', message: '找不到該議案' });
+  }
   const isSecretariat = computed(() => authSession.value?.role === 'secretariat_admin');
   const sessions = computed(() => sessionsData.value ?? []);
   const committees = computed(() => committeesData.value ?? []);
@@ -433,16 +438,17 @@
     { label: '附件', key: 'attachments', editable: 'attachments' },
   ];
 
-  useHead(() => ({
-    title: bill.value?.subject ?? '議案詳情',
-    meta: [
-      {
-        name: 'description',
-        content: bill.value?.subject ?? '查看議案詳細資料。',
-      },
-      ...(!bill.value?.meetings.length ? [{ name: 'robots', content: 'noindex' }] : []),
-    ],
-  }));
+  const seoDescription = computed(() => {
+    const subject = bill.value?.subject ?? '';
+    const summary = (bill.value?.description ?? '').replace(/\s+/g, ' ').trim();
+    return `${subject}${summary ? ` — ${summary}` : ''}`.slice(0, 160);
+  });
+  usePublicSeo(
+    () => bill.value?.subject ?? '議案詳情',
+    seoDescription,
+    () => `/proposals/${id.value}`,
+  );
+  useSeoMeta({ robots: () => (bill.value?.meetings.length ? 'index, follow' : 'noindex') });
 
   function formatDateTime(value?: string | null) {
     if (!value) return '';

@@ -73,6 +73,10 @@ pnpm dev
 
 正式部署時，Worker 的建置指令為 `pnpm run build`，部署指令為 `pnpm exec wrangler deploy`。D1 binding `DB` 定義在 `wrangler.toml`；`AUTH_SECRET`、`RESEND_API_KEY` 與 `TURNSTILE_SECRET` 等機密值須設為 Worker secrets，`.dev.vars` 只供本機使用。可執行 `pnpm preview`，透過 Wrangler 在本機預覽建置成果（預設 <http://localhost:8787>）。GitHub 已連接的 Pages 專案不會自動轉成 Worker；需在 Cloudflare 建立 Worker Builds 的 Git 連線，並停用舊 Pages 的自動部署。
 
+## 搜尋引擎收錄
+
+正式站的 <https://bills.nccusc.org/sitemap.xml> 列出首頁、會期、會議與已排入會議的議案。尚未排入會議的議案頁維持 `noindex`，不列入 sitemap。網站更新後，由站點管理員在 Google Search Console 驗證 `bills.nccusc.org`，提交上述 sitemap，並用「網址審查」確認代表性議案的收錄狀態。
+
 後續由 agent 匯入舊站會議與議案時，請依照[會議資訊匯入規則](./docs/meeting-data-migration.md)處理來源、提案人與附件。
 
 ## 授權與聯絡資訊

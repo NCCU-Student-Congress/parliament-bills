@@ -13,19 +13,7 @@
       <p class="text-gray-600">選擇會議，查看議程與已排入的議案。</p>
     </header>
 
-    <div
-      v-if="isOutOfRange"
-      class="rounded-lg border border-amber-200 bg-amber-50 p-5 text-amber-800"
-    >
-      找不到這個會期。<NuxtLink to="/sessions" class="underline">返回議案查詢</NuxtLink>
-    </div>
-    <div
-      v-else-if="meetingsError"
-      class="rounded-lg border border-red-200 bg-red-50 p-5 text-red-700"
-    >
-      {{ meetingsError?.message || '載入會議失敗' }}
-    </div>
-    <div v-else-if="meetingsPending" class="py-12 text-center text-gray-600">載入中...</div>
+    <div v-if="meetingsPending" class="py-12 text-center text-gray-600">載入中...</div>
     <main v-else-if="meetingGroups.length" class="space-y-10">
       <h2 class="text-xl font-bold text-gray-900">會議類型</h2>
       <section v-for="group in meetingGroups" :key="group.name" :aria-label="group.name">
@@ -72,17 +60,17 @@
   const termLabel = formatTermLabel(term);
   const [
     { data: meetingsData, pending: meetingsPending, error: meetingsError },
-    { data: sessionsData },
+    { data: sessionsData, error: sessionsError },
   ] = await Promise.all([
     usePrefetchableFetch(`/api/meetings/scheduled?session=${term}`),
     useSessions(),
   ]);
 
-  const isOutOfRange = computed(
-    () =>
-      (sessionsData.value ?? []).length > 0 &&
-      !(sessionsData.value ?? []).some((session) => session.id === term),
-  );
+  if (meetingsError.value) throw createError(meetingsError.value);
+  if (sessionsError.value) throw createError(sessionsError.value);
+  if (!(sessionsData.value ?? []).some((session) => session.id === term)) {
+    throw createError({ statusCode: 404, statusMessage: 'Not Found', message: '找不到這個會期' });
+  }
 
   const meetingGroups = computed(() => {
     const groups = new Map();
@@ -112,5 +100,9 @@
     });
   }
 
-  useHead(() => ({ title: `${termLabel}會議 - 議案查詢` }));
+  usePublicSeo(
+    `${termLabel}會議`,
+    `查詢國立政治大學學生議會${termLabel}的會議與已排入議案。`,
+    `/sessions/${term}`,
+  );
 </script>

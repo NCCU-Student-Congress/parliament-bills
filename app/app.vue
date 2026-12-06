@@ -8,23 +8,16 @@
 </template>
 
 <script setup>
-  // 設定全域 meta 標籤
-  useHead({
-    htmlAttrs: {
-      lang: 'zh-Hant-TW',
-    },
-    title: '政大學生議會議案系統',
-    meta: [
-      { name: 'description', content: '國立政治大學學生議會議事資訊網站' },
-      {
-        name: 'keywords',
-        content: '國立政治大學,政大,學生自治,學生議會,資訊公開,NCCU',
-      },
-      { property: 'og:title', content: '政大學生議會議案系統' },
-      { property: 'og:description', content: '國立政治大學學生議會議事資訊網站' },
-      { property: 'og:type', content: 'website' },
-      { name: 'twitter:card', content: 'summary_large_image' },
-    ],
+  import { SITE_CONFIG } from '~/utils/constants.js';
+
+  useHead({ htmlAttrs: { lang: 'zh-Hant-TW' } });
+  useSeoMeta({
+    ogSiteName: SITE_CONFIG.name,
+    ogLocale: 'zh_TW',
+    ogType: 'website',
+    ogTitle: SITE_CONFIG.name,
+    ogDescription: '國立政治大學學生議會議事資訊網站。',
+    twitterCard: 'summary',
   });
 </script>
 

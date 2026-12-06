@@ -11,22 +11,10 @@
     </nav>
 
     <div
-      v-if="meetingsError || billsError || agendaError"
-      class="rounded-lg border border-red-200 bg-red-50 p-5 text-red-700"
-    >
-      {{ meetingsError?.message || billsError?.message || agendaError?.message || '載入資料失敗' }}
-    </div>
-    <div
-      v-else-if="meetingsPending || billsPending || agendaPending"
+      v-if="meetingsPending || billsPending || agendaPending"
       class="py-12 text-center text-gray-600"
     >
       載入中...
-    </div>
-    <div
-      v-else-if="!meeting"
-      class="rounded-lg border border-amber-200 bg-amber-50 p-5 text-amber-800"
-    >
-      找不到這場會議。<NuxtLink :to="`/sessions/${term}`" class="underline">返回會期會議</NuxtLink>
     </div>
     <template v-else>
       <header class="mb-8 rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
@@ -134,8 +122,12 @@
 
   const route = useRoute();
   const term = parseTermCode(route.params.term);
-  const meetingId = Number(route.params.id);
-  if (!term || !Number.isInteger(meetingId) || meetingId <= 0) {
+  const rawMeetingId = route.params.id;
+  const meetingId =
+    typeof rawMeetingId === 'string' && /^[1-9]\d*$/.test(rawMeetingId)
+      ? Number(rawMeetingId)
+      : NaN;
+  if (!term || !Number.isSafeInteger(meetingId)) {
     throw createError({
       statusCode: 404,
       statusMessage: 'Not Found',
@@ -152,7 +144,13 @@
     usePrefetchableFetch(`/api/meetings/${meetingId}/proposals`),
     usePrefetchableFetch(`/api/meetings/${meetingId}/agenda`),
   ]);
+  if (meetingsError.value) throw createError(meetingsError.value);
+  if (billsError.value) throw createError(billsError.value);
+  if (agendaError.value) throw createError(agendaError.value);
   const meeting = computed(() => (meetingsData.value ?? []).find((item) => item.id === meetingId));
+  if (!meeting.value) {
+    throw createError({ statusCode: 404, statusMessage: 'Not Found', message: '找不到這場會議' });
+  }
   const meetingTitleParts = computed(() => {
     const match = meeting.value?.title.match(/^(.*?會期)(.+)$/);
     return match ? { term: match[1], rest: match[2] } : null;
@@ -250,5 +248,9 @@
     });
   }
 
-  useHead(() => ({ title: `${meeting.value?.title || '會議'} - 議案查詢` }));
+  usePublicSeo(
+    () => meeting.value?.title ?? '會議',
+    () => `${meeting.value?.title ?? '會議'}的議程與已排入議案。`,
+    `/sessions/${term}/meetings/${meetingId}`,
+  );
 </script>

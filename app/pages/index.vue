@@ -65,10 +65,22 @@
 </template>
 
 <script setup>
-  // 設定頁面 meta 標籤
+  import { SITE_URL } from '~~/shared/utils/seo';
+  import { SITE_CONFIG } from '~/utils/constants.js';
+
+  usePublicSeo(SITE_CONFIG.name, '查詢國立政治大學學生議會各會期、會議與已排案議案資料。', '/');
   useHead({
-    title: SITE_CONFIG.name,
-    meta: [{ name: 'description', content: '國立政治大學學生議會議事服務系統首頁' }],
+    script: [
+      {
+        type: 'application/ld+json',
+        innerHTML: JSON.stringify({
+          '@context': 'https://schema.org',
+          '@type': 'WebSite',
+          name: SITE_CONFIG.name,
+          url: `${SITE_URL}/`,
+        }),
+      },
+    ],
   });
 
   // 統計資料
@@ -90,6 +102,4 @@
   });
 
   import { formatTermLabel, getCurrentTerm } from '../../shared/utils/term.js';
-
-  import { SITE_CONFIG } from '~/utils/constants.js';
 </script>

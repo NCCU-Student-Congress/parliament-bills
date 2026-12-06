@@ -11,15 +11,7 @@
       </NuxtLink>
     </div>
 
-    <div
-      v-if="error || sessionsError"
-      class="mb-6 rounded-lg border border-red-200 bg-red-50 p-4 text-red-700"
-    >
-      {{ error?.message || sessionsError?.message || '載入資料失敗' }}
-    </div>
-    <div v-else-if="pending || sessionsPending" class="py-12 text-center text-gray-600">
-      載入中...
-    </div>
+    <div v-if="pending || sessionsPending" class="py-12 text-center text-gray-600">載入中...</div>
     <div
       v-else-if="scheduledSessions.length"
       class="grid grid-cols-1 gap-6 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4"
@@ -53,13 +45,12 @@
     { data: meetingsData, pending, error },
     { data: sessionsData, pending: sessionsPending, error: sessionsError },
   ] = await Promise.all([usePrefetchableFetch('/api/meetings/scheduled'), useSessions()]);
+  if (error.value) throw createError(error.value);
+  if (sessionsError.value) throw createError(sessionsError.value);
   const scheduledSessions = computed(() => {
     const ids = new Set((meetingsData.value ?? []).map((meeting) => meeting.session));
     return (sessionsData.value ?? []).filter((session) => ids.has(session.id));
   });
 
-  definePageMeta({
-    title: '議案查詢',
-    description: '查看' + SITE_CONFIG.fullName + '歷屆已排案會議與議案資料。',
-  });
+  usePublicSeo('議案查詢', `查詢${SITE_CONFIG.fullName}歷屆會期、會議與已排案議案。`, '/sessions');
 </script>
