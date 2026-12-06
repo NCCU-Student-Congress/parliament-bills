@@ -53,8 +53,6 @@
 | 連署與後台         | `/cosign`、`/admin`                                            |
 | 登入與登入連結確認 | `/login`、`/login/verify`                                      |
 
-舊版 `/bill`、`/bill/*` 與 `/secretariat/login`、`/secretariat/verify` 頁面網址會永久導向新網址，並保留查詢參數。API 網址不受影響。
-
 ## 本機執行
 
 請先安裝 Node.js 與 pnpm（專案的 `packageManager` 設定為 `pnpm@11.9.0`）。在專案根目錄執行：
