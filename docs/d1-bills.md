@@ -55,11 +55,10 @@ It creates:
 - The secretariat assigns or clears its meeting later in the admin's `議案排案` tab. The meeting must match the proposal's session and committee.
 - Meetings and proposals reference `sessions.id`; the id is the existing numeric term code such as `271`.
 - `POST /api/sessions` does not accept manual fields. It starts at `252` and appends the next session.
-- Proposal deadlines belong to meetings: `meetings.proposal_deadline_at`.
-- A meeting's proposal deadline must be no later than its meeting time; equal times are allowed.
+- Meetings have no proposal deadline. Proposals can be submitted up to the meeting day; assigning
+  a proposal to a meeting is what closes it.
 - Meeting times are entered as a date plus `HH:mm` in 24-hour time and displayed in 24-hour time.
 - Meeting locations are optional plain text stored on `meetings.location`.
-- Proposals do not store a deadline snapshot.
 - User committee membership is stored in `user_committees`; the API still uses `committeeIds` arrays.
 - Attachments are separate records with a required display name and either a URL or an uploaded
   file. Uploaded files are stored in the R2 bucket `parliament-bills` (binding `BUCKET`) under

@@ -392,7 +392,6 @@
     { label: '連署人', key: 'cosponsors' },
     { label: '排入會議', key: 'meetingTitles' },
     { label: '會議日期', key: 'meetingDates' },
-    { label: '提案截止', key: 'proposalDeadlines' },
     { label: '案由', key: 'subject', editable: 'subject', multiline: true },
     { label: '說明', key: 'description', editable: 'description', multiline: true },
     { label: '附件', key: 'attachments', editable: 'attachments' },
@@ -444,10 +443,6 @@
       return bill.value.meetings.map((meeting) => meeting.title).join('、');
     if (fieldName === 'meetingDates')
       return bill.value.meetings.map((meeting) => formatDateTime(meeting.meetingDate)).join('、');
-    if (fieldName === 'proposalDeadlines')
-      return bill.value.meetings
-        .map((meeting) => formatDateTime(meeting.proposalDeadlineAt))
-        .join('、');
     return (bill.value as unknown as Record<string, unknown>)[fieldName];
   }
 

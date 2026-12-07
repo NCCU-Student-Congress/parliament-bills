@@ -55,7 +55,6 @@ interface MeetingRow {
   meeting_type_name: string;
   session: number;
   meeting_date: string;
-  proposal_deadline_at: string;
   title: string;
   location: string;
   created_at: string;
@@ -101,7 +100,6 @@ interface ProposalMeetingRow {
   id: number;
   title: string;
   meeting_date: string;
-  proposal_deadline_at: string;
   location: string;
 }
 
@@ -189,23 +187,12 @@ function normalizeDateTime(value: unknown, fallback = new Date().toISOString()):
   return Number.isNaN(parsed.getTime()) ? raw : parsed.toISOString();
 }
 
-function validateMeetingTimes(meetingDate: string, proposalDeadlineAt: string): void {
-  const meetingTime = Date.parse(meetingDate);
-  const deadlineTime = Date.parse(proposalDeadlineAt);
-
-  if (!Number.isFinite(meetingTime) || !Number.isFinite(deadlineTime)) {
+function validateMeetingDate(meetingDate: string): void {
+  if (!Number.isFinite(Date.parse(meetingDate))) {
     throw createError({
       statusCode: 400,
       statusMessage: 'Bad Request',
-      message: '會議時間或提案截止時間格式不正確',
-    });
-  }
-
-  if (deadlineTime > meetingTime) {
-    throw createError({
-      statusCode: 400,
-      statusMessage: 'Bad Request',
-      message: '提案截止時間不可晚於會議時間',
+      message: '會議時間格式不正確',
     });
   }
 }
@@ -326,7 +313,6 @@ function rowToMeeting(row: MeetingRow): Meeting {
     meetingTypeName: row.meeting_type_name,
     session: row.session,
     meetingDate: row.meeting_date,
-    proposalDeadlineAt: row.proposal_deadline_at,
     title: row.title,
     location: row.location,
     createdAt: row.created_at,
@@ -553,7 +539,7 @@ function meetingsStatement(db: D1Database, ids: ProposalIdSource) {
   return bindValues(
     db.prepare(
       `SELECT proposal_meetings.proposal_id, meetings.id, meetings.title,
-              meetings.meeting_date, meetings.proposal_deadline_at, meetings.location
+              meetings.meeting_date, meetings.location
        FROM proposal_meetings
        INNER JOIN meetings ON meetings.id = proposal_meetings.meeting_id
        WHERE proposal_meetings.proposal_id IN (${ids.sql})
@@ -568,7 +554,6 @@ function rowToProposalMeeting(row: ProposalMeetingRow): ProposalMeeting {
     id: row.id,
     title: row.title,
     meetingDate: row.meeting_date,
-    proposalDeadlineAt: row.proposal_deadline_at,
     location: row.location,
   };
 }
@@ -1005,14 +990,12 @@ export function createProposalRepository(db: D1Database) {
     committeeId?: unknown;
     session?: unknown;
     meetingDate?: unknown;
-    proposalDeadlineAt?: unknown;
     title?: unknown;
     location?: unknown;
   }) => {
     const committeeId = toPositiveInteger(input.committeeId);
     const session = parseTermCode(input.session);
     const meetingDate = normalizeDateTime(input.meetingDate, '');
-    const proposalDeadlineAt = normalizeDateTime(input.proposalDeadlineAt, '');
     const title = cleanString(input.title);
     const location = cleanString(input.location);
     let meetingTypeName = '大會';
@@ -1033,15 +1016,7 @@ export function createProposalRepository(db: D1Database) {
       });
     }
 
-    if (!proposalDeadlineAt) {
-      throw createError({
-        statusCode: 400,
-        statusMessage: 'Bad Request',
-        message: '提案截止時間為必填欄位',
-      });
-    }
-
-    validateMeetingTimes(meetingDate, proposalDeadlineAt);
+    validateMeetingDate(meetingDate);
 
     if (!title) {
       throw createError({
@@ -1087,23 +1062,21 @@ export function createProposalRepository(db: D1Database) {
            meeting_type_name,
            session,
            meeting_date,
-           proposal_deadline_at,
            title,
            location
-         ) VALUES (?, ?, ?, ?, ?, ?, ?)
+         ) VALUES (?, ?, ?, ?, ?, ?)
          RETURNING
            id,
            committee_id,
            meeting_type_name,
            session,
            meeting_date,
-           proposal_deadline_at,
            title,
            location,
            created_at,
            updated_at`,
       )
-      .bind(committeeId, meetingTypeName, session, meetingDate, proposalDeadlineAt, title, location)
+      .bind(committeeId, meetingTypeName, session, meetingDate, title, location)
       .first<MeetingRow>();
 
     if (!row) {
@@ -1126,7 +1099,6 @@ export function createProposalRepository(db: D1Database) {
       committeeId?: unknown;
       session?: unknown;
       meetingDate?: unknown;
-      proposalDeadlineAt?: unknown;
       title?: unknown;
       location?: unknown;
     },
@@ -1134,7 +1106,6 @@ export function createProposalRepository(db: D1Database) {
     const committeeId = toPositiveInteger(input.committeeId);
     const session = parseTermCode(input.session);
     const meetingDate = normalizeDateTime(input.meetingDate, '');
-    const proposalDeadlineAt = normalizeDateTime(input.proposalDeadlineAt, '');
     const title = cleanString(input.title);
     const location = cleanString(input.location);
     let selectedCommitteeName: string | null = null;
@@ -1155,15 +1126,7 @@ export function createProposalRepository(db: D1Database) {
       });
     }
 
-    if (!proposalDeadlineAt) {
-      throw createError({
-        statusCode: 400,
-        statusMessage: 'Bad Request',
-        message: '提案截止時間為必填欄位',
-      });
-    }
-
-    validateMeetingTimes(meetingDate, proposalDeadlineAt);
+    validateMeetingDate(meetingDate);
 
     if (!title) {
       throw createError({
@@ -1239,7 +1202,6 @@ export function createProposalRepository(db: D1Database) {
              meeting_type_name = ?,
              session = ?,
              meeting_date = ?,
-             proposal_deadline_at = ?,
              title = ?,
              location = ?,
              updated_at = CURRENT_TIMESTAMP
@@ -1250,22 +1212,12 @@ export function createProposalRepository(db: D1Database) {
            meeting_type_name,
            session,
            meeting_date,
-           proposal_deadline_at,
            title,
            location,
            created_at,
            updated_at`,
       )
-      .bind(
-        committeeId,
-        meetingTypeName,
-        session,
-        meetingDate,
-        proposalDeadlineAt,
-        title,
-        location,
-        id,
-      )
+      .bind(committeeId, meetingTypeName, session, meetingDate, title, location, id)
       .first<MeetingRow>();
 
     if (!row) {
@@ -1314,7 +1266,6 @@ export function createProposalRepository(db: D1Database) {
          meetings.meeting_type_name,
          meetings.session,
          meetings.meeting_date,
-         meetings.proposal_deadline_at,
          meetings.title,
          meetings.location,
          meetings.created_at,

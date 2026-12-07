@@ -453,33 +453,6 @@
               />
             </div>
           </label>
-          <label class="field">
-            <span>提案截止</span>
-            <div class="datetime-fields">
-              <input
-                v-model="meetingForm.proposalDeadlineDate"
-                required
-                type="date"
-                :max="meetingForm.meetingDate || undefined"
-                aria-label="提案截止日期"
-                class="control"
-              />
-              <input
-                v-model="meetingForm.proposalDeadlineTime"
-                required
-                type="text"
-                maxlength="5"
-                pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]"
-                placeholder="HH:mm"
-                title="請以 24 小時制輸入時間，例如 14:30"
-                aria-label="提案截止時間（24 小時制）"
-                class="control"
-              />
-            </div>
-            <span v-if="deadlineAfterMeeting" class="text-sm text-red-700">
-              提案截止時間不可晚於會議時間
-            </span>
-          </label>
           <div class="form-actions">
             <button
               class="btn btn-primary w-28 justify-center"
@@ -508,7 +481,6 @@
                 <th>會期</th>
                 <th>日期</th>
                 <th>地點</th>
-                <th>截止</th>
                 <th>操作</th>
               </tr>
             </thead>
@@ -519,7 +491,6 @@
                 <td data-label="會期">{{ formatSession(meeting.session) }}</td>
                 <td data-label="日期">{{ formatDate(meeting.meetingDate) }}</td>
                 <td data-label="地點">{{ meeting.location || '未設定' }}</td>
-                <td data-label="截止">{{ formatDateTime(meeting.proposalDeadlineAt) }}</td>
                 <td data-label="操作">
                   <div class="row-actions">
                     <button
@@ -752,25 +723,6 @@
     location: '',
     meetingDate: '',
     meetingTime: '',
-    proposalDeadlineDate: '',
-    proposalDeadlineTime: '',
-  });
-  const deadlineAfterMeeting = computed(() => {
-    if (
-      !meetingForm.meetingDate ||
-      !meetingForm.meetingTime ||
-      !meetingForm.proposalDeadlineDate ||
-      !meetingForm.proposalDeadlineTime
-    ) {
-      return false;
-    }
-    const meetingTime = new Date(`${meetingForm.meetingDate}T${meetingForm.meetingTime}`).getTime();
-    const deadlineTime = new Date(
-      `${meetingForm.proposalDeadlineDate}T${meetingForm.proposalDeadlineTime}`,
-    ).getTime();
-    return (
-      Number.isFinite(meetingTime) && Number.isFinite(deadlineTime) && deadlineTime > meetingTime
-    );
   });
 
   const {
@@ -960,22 +912,12 @@
   }
 
   async function submitMeeting() {
-    if (deadlineAfterMeeting.value) {
-      errorMessage.value = '提案截止時間不可晚於會議時間';
-      notice.value = '';
-      return;
-    }
-
     const payload = {
       committeeId: meetingForm.committeeId ? Number(meetingForm.committeeId) : null,
       session: Number(meetingForm.session),
       title: meetingForm.title.trim(),
       location: meetingForm.location.trim(),
       meetingDate: toIsoString(meetingForm.meetingDate, meetingForm.meetingTime),
-      proposalDeadlineAt: toIsoString(
-        meetingForm.proposalDeadlineDate,
-        meetingForm.proposalDeadlineTime,
-      ),
     };
     const url =
       editingMeetingId.value === null ? '/api/meetings' : `/api/meetings/${editingMeetingId.value}`;
@@ -1008,11 +950,8 @@
     meetingForm.title = meeting.title;
     meetingForm.location = meeting.location;
     const meetingDateTime = toDateTimeInput(meeting.meetingDate);
-    const deadlineDateTime = toDateTimeInput(meeting.proposalDeadlineAt);
     meetingForm.meetingDate = meetingDateTime.slice(0, 10);
     meetingForm.meetingTime = meetingDateTime.slice(11, 16);
-    meetingForm.proposalDeadlineDate = deadlineDateTime.slice(0, 10);
-    meetingForm.proposalDeadlineTime = deadlineDateTime.slice(11, 16);
   }
 
   async function deleteResource(type: ResourceType, id: number, label: string) {
@@ -1061,8 +1000,6 @@
     meetingForm.location = '';
     meetingForm.meetingDate = '';
     meetingForm.meetingTime = '';
-    meetingForm.proposalDeadlineDate = '';
-    meetingForm.proposalDeadlineTime = '';
   }
 
   watch(

@@ -46,7 +46,6 @@ export interface Meeting {
   meetingTypeName: string;
   session: number;
   meetingDate: string;
-  proposalDeadlineAt: string;
   title: string;
   location: string;
   createdAt?: string;
@@ -77,7 +76,6 @@ export interface ProposalMeeting {
   id: number;
   title: string;
   meetingDate: string;
-  proposalDeadlineAt: string;
   location: string;
 }
 

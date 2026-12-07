@@ -19,8 +19,8 @@ supported.
 
 - `sessions.id` is the numeric term code, such as `271`.
 - `meetings` belongs to a session and optionally to a committee. Its `meeting_type_name` is a
-  historical name snapshot, retained when a committee is renamed or deleted. It owns the proposal
-  deadline, which must not be later than the meeting time.
+  historical name snapshot, retained when a committee is renamed or deleted. It has no proposal
+  deadline; scheduling a proposal is what closes it.
 - `proposals` belongs to a session, optionally to a committee, and has one proposer. The type is
   `discussion`, `report`, or `election`. There is no draft state.
 - `proposal_meetings` links a proposal to zero or more meetings. The application requires matching
