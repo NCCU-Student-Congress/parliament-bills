@@ -442,7 +442,7 @@
 
           <form class="form-grid bulk-user-form" @submit.prevent="submitBulkUsers">
             <div class="field md:col-span-2">
-              <span>複製下方文字到ChatGPT即可協助你取得批次名單所需的格式</span>
+              <span>複製下方文字到 ChatGPT，即可輕鬆取得批次建立議員帳號所需的格式</span>
               <button
                 class="bulk-prompt"
                 type="button"
