@@ -168,6 +168,7 @@ are omitted.
 Proposal reads:
 
 - `GET /api/bills`
+- `GET /api/bills/search` (scheduled proposals with only the fields 議案查詢 shows and searches)
 - `GET /api/bills?term=271`
 - `GET /api/bills?limit=10`
 - `GET /api/bills?type=all`

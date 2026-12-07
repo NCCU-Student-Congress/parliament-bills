@@ -165,3 +165,17 @@ export type ProposalEditableField =
   'session' | 'committeeId' | 'proposedAt' | 'subject' | 'description' | 'attachments';
 
 export type Bill = Proposal;
+
+// What 議案查詢 shows and searches for a scheduled proposal; the rest stays on its own page.
+export type SearchableBill = Pick<
+  Proposal,
+  | 'id'
+  | 'proposalType'
+  | 'session'
+  | 'committeeName'
+  | 'proposedAt'
+  | 'proposerName'
+  | 'agencyId'
+  | 'subject'
+  | 'description'
+> & { cosponsors: Pick<ProposalCosponsor, 'userName'>[] };

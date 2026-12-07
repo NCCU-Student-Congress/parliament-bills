@@ -13,6 +13,7 @@ import type {
   ProposalInput,
   ProposalType,
   ScheduledMeeting,
+  SearchableBill,
   Session,
   User,
 } from '../../shared/types/bill';
@@ -1844,6 +1845,26 @@ export function createProposalRepository(db: D1Database) {
   };
 
   const getAllBills = () => getProposals();
+
+  // Scheduled proposals cut down to what search shows, about a third of the full payload. Going
+  // through getProposals keeps the rendered text identical to the proposal page.
+  const getSearchableBills = async (): Promise<SearchableBill[]> =>
+    (
+      await getProposals(
+        'WHERE EXISTS (SELECT 1 FROM proposal_meetings WHERE proposal_id = proposals.id)',
+      )
+    ).map((bill) => ({
+      id: bill.id,
+      proposalType: bill.proposalType,
+      session: bill.session,
+      committeeName: bill.committeeName,
+      proposedAt: bill.proposedAt,
+      proposerName: bill.proposerName,
+      agencyId: bill.agencyId,
+      subject: bill.subject,
+      description: bill.description,
+      cosponsors: bill.cosponsors.map((cosponsor) => ({ userName: cosponsor.userName })),
+    }));
   const getSignableBills = () =>
     getProposals(
       `WHERE NOT EXISTS (SELECT 1 FROM proposal_meetings WHERE proposal_id = proposals.id)
@@ -2335,6 +2356,7 @@ export function createProposalRepository(db: D1Database) {
     getMeetingOnlineLinks,
     getScheduledMeetings,
     getAllBills,
+    getSearchableBills,
     getSignableBills,
     getBillsByMeeting,
     getBillById,

@@ -135,8 +135,13 @@
   ] = await Promise.all([
     usePrefetchableFetch('/api/meetings/scheduled'),
     useSessions(),
-    // Every proposal is only needed once someone searches, or is about to.
-    useFetch('/api/bills', { key: 'search-bills', immediate: isSearching.value }),
+    // The search list is only needed once someone searches, or is about to. Result pages are
+    // noindex, so it loads in the browser instead of being copied into the HTML.
+    useFetch('/api/bills/search', {
+      key: 'search-bills',
+      server: false,
+      immediate: isSearching.value,
+    }),
   ]);
   if (error.value) throw createError(error.value);
   if (sessionsError.value) throw createError(sessionsError.value);
@@ -150,14 +155,9 @@
     return (sessionsData.value ?? []).filter((session) => ids.has(session.id));
   });
 
+  const searchIndex = computed(() => createBillSearchIndex(billsData.value ?? []));
   const results = computed(() =>
-    (billsData.value ?? [])
-      .filter(
-        (bill) =>
-          bill.meetings.length > 0 &&
-          matchesBillSearch(bill, { keyword: typed.value.q, proposer: typed.value.proposer }),
-      )
-      .sort((a, b) => b.proposedAt.localeCompare(a.proposedAt) || b.id - a.id),
+    searchBills(searchIndex.value, { keyword: typed.value.q, proposer: typed.value.proposer }),
   );
 
   // The count is announced once typing pauses rather than on every key.
