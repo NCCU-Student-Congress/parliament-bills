@@ -201,13 +201,17 @@
   };
 
   // Pasted or autofilled codes may carry spaces or dashes; a full code is checked right away.
+  const toCodeDigits = (value: string) => value.replace(/\D/g, '').slice(0, CODE_LENGTH);
+
   watch(code, (value, previous) => {
-    const digits = value.replace(/\D/g, '').slice(0, CODE_LENGTH);
-    if (digits !== value) {
-      code.value = digits;
-      return;
-    }
-    if (step.value === 'code' && digits.length === CODE_LENGTH && previous.length < CODE_LENGTH) {
+    const digits = toCodeDigits(value);
+    if (digits !== value) code.value = digits;
+    // Compare digits on both sides, so the cleanup above does not trigger a second check.
+    if (
+      step.value === 'code' &&
+      digits.length === CODE_LENGTH &&
+      toCodeDigits(previous).length < CODE_LENGTH
+    ) {
       handleCheckCode();
     }
   });
