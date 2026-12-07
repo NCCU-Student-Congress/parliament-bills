@@ -3,12 +3,12 @@
     <nav class="mb-6 text-sm text-gray-600" aria-label="麵包屑">
       <NuxtLink to="/" class="hover:text-primary">首頁</NuxtLink>
       <span class="mx-2">/</span>
-      <span class="text-gray-900">第三方授權聲明</span>
+      <span class="text-gray-900">開源授權聲明</span>
     </nav>
 
     <div class="mb-8">
-      <h1 class="mb-2 text-3xl font-bold text-gray-900">第三方授權聲明</h1>
-      <p class="text-gray-600">本系統使用的第三方程式碼與素材，以及其著作權與授權條款。</p>
+      <h1 class="mb-2 text-3xl font-bold text-gray-900">開源授權聲明</h1>
+      <p class="text-gray-600">本系統使用的開源程式碼與素材，以及其著作權與授權條款。</p>
     </div>
 
     <div class="space-y-6">
@@ -45,9 +45,9 @@
   import notices from '~~/THIRD_PARTY_NOTICES.md?raw';
 
   usePublicSeo(
-    '第三方授權聲明',
-    '政大學生議會議案系統使用的第三方程式碼與素材授權聲明。',
-    '/third-party-notices',
+    '開源授權聲明',
+    '政大學生議會議案系統使用的開源程式碼與素材授權聲明。',
+    '/open-source-licenses',
   );
 
   // THIRD_PARTY_NOTICES.md stays the single source; each `##` heading becomes a section and each
