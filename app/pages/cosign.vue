@@ -1,6 +1,6 @@
 <template>
   <div class="container mx-auto py-8 sm:px-4">
-    <nav class="mb-6 text-sm text-gray-600">
+    <nav class="mb-6 text-sm text-gray-600" aria-label="麵包屑">
       <NuxtLink to="/" class="hover:text-primary">首頁</NuxtLink>
       <span class="mx-2">/</span>
       <span class="text-gray-900">連署</span>

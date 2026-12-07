@@ -1734,6 +1734,10 @@
       min-width: 3rem;
       min-height: 3rem;
     }
+
+    .checkbox-option {
+      min-height: 2.75rem;
+    }
   }
 
   .text-button {

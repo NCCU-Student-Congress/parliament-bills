@@ -42,7 +42,7 @@
 
     <div v-if="!pending && bill" class="space-y-6">
       <div
-        class="rounded-lg border border-gray-200 bg-white p-6 shadow-sm print:border-0 print:shadow-none"
+        class="rounded-lg border border-gray-200 bg-white p-4 shadow-sm sm:p-6 print:border-0 print:shadow-none"
       >
         <div class="mb-2 flex items-center justify-between gap-3">
           <p class="min-w-0 text-sm font-bold text-gray-600">
@@ -610,6 +610,13 @@
 
   .edit-control {
     @apply block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-gray-900;
+  }
+
+  /* Below 16px, iOS Safari zooms the page when a field is focused. */
+  @media (max-width: 639px) {
+    .edit-control {
+      font-size: 1rem;
+    }
   }
 
   .proposal-description {

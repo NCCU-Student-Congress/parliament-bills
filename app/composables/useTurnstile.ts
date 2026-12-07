@@ -10,6 +10,8 @@ type TurnstileWindow = Window & { turnstile?: TurnstileApi };
 
 const TURNSTILE_SCRIPT_URL =
   'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+// The flexible widget never shrinks below this width, so narrower phones get the compact one.
+const FLEXIBLE_MIN_WIDTH = 300;
 
 function loadTurnstile() {
   const win = window as TurnstileWindow;
@@ -68,7 +70,7 @@ export function useTurnstile(action: string) {
         sitekey: siteKey,
         action,
         theme: 'light',
-        size: 'flexible',
+        size: container.value.clientWidth < FLEXIBLE_MIN_WIDTH ? 'compact' : 'flexible',
         callback: (value: string) => {
           token.value = value;
         },

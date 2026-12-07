@@ -1,6 +1,6 @@
 <template>
   <form
-    class="space-y-6 rounded-lg border border-gray-200 bg-white p-6 shadow-sm"
+    class="space-y-6 rounded-lg border border-gray-200 bg-white p-4 shadow-sm sm:p-6"
     @submit.prevent="submitBill"
   >
     <label class="block">

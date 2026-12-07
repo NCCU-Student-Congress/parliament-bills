@@ -1,5 +1,5 @@
 <template>
-  <div class="app-shell min-h-screen">
+  <div class="app-shell min-h-svh">
     <NuxtRouteAnnouncer />
     <NuxtLayout>
       <NuxtPage />
@@ -37,6 +37,11 @@
 
   * {
     box-sizing: border-box;
+  }
+
+  /* Keep focused fields and in-page targets clear of the 4rem sticky header. */
+  html {
+    scroll-padding-top: 5rem;
   }
 
   body {
@@ -172,6 +177,14 @@
   @media (max-width: 640px) {
     .bill-card {
       padding: 1rem;
+    }
+  }
+
+  /* Breadcrumb links are a word or two of small text; give them a taller tap area on touch screens. */
+  @media (pointer: coarse) {
+    nav[aria-label='麵包屑'] a {
+      display: inline-block;
+      padding-block: 0.25rem;
     }
   }
 </style>
