@@ -42,7 +42,3 @@ License, version 1.0.
 政府資料開放授權條款：https://data.gov.tw/license
 
 來源出處：數位發展部，CNS11643中文標準交換碼全字庫網站，https://www.cns11643.gov.tw。
-
-The original TTF is split byte-for-byte into `public/fonts/TW-Kai-1.bin` and
-`public/fonts/TW-Kai-2.bin` to satisfy Cloudflare Pages' per-file size limit.
-Original SHA-256: `9b502e5197d52a946552bef100b9a3d601befcf896fb2b64f28f862314bea337`.
