@@ -2,13 +2,25 @@ import type { AgendaEntry, Meeting, Proposal } from '../types/bill';
 
 const chineseNumbers = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
 const sectionNumbers = ['壹', '貳', '參', '肆', '伍', '陸', '柒', '捌', '玖', '拾'];
-type Section = 'time' | 'location' | 'report' | 'election' | 'discussion' | 'temporary' | 'closing';
+const sectionPrefix = /^[壹貳參肆伍陸柒捌玖拾]、/;
+type Section =
+  | 'time'
+  | 'location'
+  | 'report'
+  | 'election'
+  | 'interpellation'
+  | 'discussion'
+  | 'temporary'
+  | 'closing';
+// Sections that hold business; one with nothing in it is left off the published agenda.
+const businessSections = new Set<Section>(['report', 'election', 'interpellation', 'discussion']);
 
 function agendaSection(content: string): Section | null {
   if (content.includes('會議時間')) return 'time';
   if (content.includes('會議地點')) return 'location';
   if (content.includes('報告事項')) return 'report';
   if (content.includes('選舉事項')) return 'election';
+  if (content.includes('質詢事項')) return 'interpellation';
   if (content.includes('討論事項')) return 'discussion';
   if (content.includes('臨時動議')) return 'temporary';
   if (content.includes('散會')) return 'closing';
@@ -60,13 +72,12 @@ function fixedAgenda(meeting: Meeting, groups: Record<Section, AgendaEntry[]>): 
     { title: `會議時間：${time}`, items: groups.time },
     { title: `會議地點：${meeting.location || ''}`, items: groups.location },
     { title: '報告事項', items: groups.report },
-  ];
-  if (groups.election.length) sections.push({ title: '選舉事項', items: groups.election });
-  sections.push(
+    { title: '選舉事項', items: groups.election },
+    { title: '質詢事項', items: groups.interpellation },
     { title: '討論事項', items: groups.discussion },
     { title: '臨時動議', items: groups.temporary },
     { title: '散會', items: groups.closing },
-  );
+  ];
   return sections.flatMap((section, index) => [
     heading(`${sectionNumbers[index]}、${section.title}`),
     ...section.items,
@@ -79,6 +90,7 @@ function emptyGroups(): Record<Section, AgendaEntry[]> {
     location: [],
     report: [],
     election: [],
+    interpellation: [],
     discussion: [],
     temporary: [],
     closing: [],
@@ -126,41 +138,58 @@ export function normalizeAgenda(
   return fixedAgenda(meeting, groups);
 }
 
-export function agendaLines(entries: AgendaEntry[], proposals: Proposal[]) {
+export interface AgendaLine {
+  entry: AgendaEntry;
+  // Position of the entry in the list passed to agendaLines.
+  index: number;
+  text: string;
+  // A business section heading with no proposal or text under it.
+  empty: boolean;
+}
+
+// Numbers the agenda for display. Empty business sections are dropped and the remaining
+// sections renumbered; the admin pages keep them (unnumbered) so text can be added there.
+export function agendaLines(
+  entries: AgendaEntry[],
+  proposals: Proposal[],
+  options: { keepEmptySections?: boolean } = {},
+): AgendaLine[] {
   const proposalMap = new Map(proposals.map((proposal) => [proposal.id, proposal]));
-  let itemNumber = 0;
-  let numbered = false;
-  let headingNumber = 0;
-  const visibleEntries = entries.filter((entry, index) => {
-    if (entry.kind !== 'heading' || !entry.content.includes('選舉事項')) return true;
+  const hasContent = (entry: AgendaEntry) =>
+    entry.kind === 'text'
+      ? Boolean(entry.content.trim())
+      : entry.kind === 'proposal' && proposalMap.has(entry.proposalId ?? -1);
+  const emptyHeadings = new Set<number>();
+  entries.forEach((entry, index) => {
+    const section = entry.kind === 'heading' ? agendaSection(entry.content) : null;
+    if (!section || !businessSections.has(section)) return;
     const nextHeading = entries.findIndex(
       (later, laterIndex) => laterIndex > index && later.kind === 'heading',
     );
     const sectionItems = entries.slice(index + 1, nextHeading < 0 ? undefined : nextHeading);
-    return sectionItems.some((item) =>
-      item.kind === 'text'
-        ? Boolean(item.content.trim())
-        : item.kind === 'proposal'
-          ? proposalMap.has(item.proposalId ?? -1)
-          : false,
-    );
+    if (!sectionItems.some(hasContent)) emptyHeadings.add(index);
   });
-  return visibleEntries.flatMap((entry) => {
+  let itemNumber = 0;
+  let numbered = false;
+  let headingNumber = 0;
+  return entries.flatMap((entry, index) => {
     if (entry.kind === 'heading') {
       itemNumber = 0;
       numbered = /事項|動議/.test(entry.content);
-      const text = /^[壹貳參肆伍陸柒捌玖拾]、/.test(entry.content)
-        ? entry.content.replace(
-            /^[壹貳參肆伍陸柒捌玖拾]、/,
-            `${sectionNumbers[headingNumber++] ?? headingNumber}、`,
-          )
-        : entry.content;
-      return [{ entry, text }];
+      const empty = emptyHeadings.has(index);
+      if (empty && !options.keepEmptySections) return [];
+      const text = empty
+        ? entry.content.replace(sectionPrefix, '')
+        : entry.content.replace(
+            sectionPrefix,
+            () => `${sectionNumbers[headingNumber++] ?? headingNumber}、`,
+          );
+      return [{ entry, index, text, empty }];
     }
     const content =
       entry.kind === 'proposal' ? proposalMap.get(entry.proposalId ?? -1)?.subject : entry.content;
     if (!content) return [];
     const prefix = numbered ? `${agendaNumber(itemNumber++)}、` : '';
-    return [{ entry, text: `${prefix}${content}` }];
+    return [{ entry, index, text: `${prefix}${content}`, empty: false }];
   });
 }

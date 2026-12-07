@@ -29,8 +29,15 @@
       </p>
       <div class="space-y-4">
         <template v-for="item in orderedItems" :key="item.key">
-          <div v-if="item.kind === 'heading'" class="flex flex-wrap items-center gap-1 pt-3">
-            <h3 class="min-w-0 text-lg font-bold text-[#12122b]">
+          <div
+            v-if="item.kind === 'heading'"
+            class="flex flex-wrap items-center gap-1"
+            :class="item.empty ? 'mt-3 rounded-lg bg-gray-100 px-3 py-2' : 'pt-3'"
+          >
+            <h3
+              class="min-w-0 text-lg font-bold"
+              :class="item.empty ? 'text-gray-500' : 'text-[#12122b]'"
+            >
               <AgendaHangingText :text="item.title" />
             </h3>
             <div v-if="item.closing" class="flex items-center gap-1 whitespace-nowrap">
@@ -147,7 +154,7 @@
   import { vAutoResize } from '~/utils/autoResizeTextarea';
 
   type MinutesItem =
-    | { kind: 'heading'; key: string; title: string; closing: boolean }
+    | { kind: 'heading'; key: string; title: string; closing: boolean; empty: boolean }
     | { kind: 'proposal'; key: string; title: string; proposalId: number }
     | { kind: 'text'; key: string; title: string; decisionKey: string };
 
@@ -181,13 +188,15 @@
 
   const orderedItems = computed<MinutesItem[]>(() => {
     const items: MinutesItem[] = [];
-    for (const [index, line] of agendaLines(entries.value, proposals.value).entries()) {
+    const lines = agendaLines(entries.value, proposals.value, { keepEmptySections: true });
+    for (const [index, line] of lines.entries()) {
       if (line.entry.kind === 'heading') {
         items.push({
           kind: 'heading',
           key: `heading-${index}`,
           title: line.text,
           closing: line.entry.content.endsWith('、散會'),
+          empty: line.empty,
         });
       } else if (line.entry.kind === 'proposal' && line.entry.proposalId !== null) {
         items.push({

@@ -41,14 +41,6 @@
           插入文字項目
         </button>
       </div>
-      <button
-        v-if="showInsertActions && !hasElectionSection"
-        type="button"
-        class="insert-action mb-4 rounded border border-gray-400 px-3 py-1.5 text-sm font-semibold"
-        @click="addElectionText"
-      >
-        ＋插入選舉事項文字
-      </button>
       <ol
         ref="listRef"
         class="agenda-list"
@@ -67,7 +59,8 @@
           :style="dragIndex === index ? { transform: `translateY(${dragOffsetY}px)` } : undefined"
         >
           <div
-            class="agenda-card flex items-start gap-3 rounded-lg border border-gray-200 bg-white p-3 shadow-sm"
+            class="agenda-card flex items-start gap-3 rounded-lg border border-gray-200 p-3 shadow-sm"
+            :class="headingLines.get(index)?.empty ? 'bg-gray-100' : 'bg-white'"
           >
             <span
               v-if="entry.kind !== 'heading'"
@@ -88,8 +81,12 @@
                 :for="`agenda-text-${entryKeys[index]}`"
                 >文字項目，第 {{ index + 1 }} 項內容</label
               >
-              <p v-if="entry.kind === 'heading'" class="py-1 font-bold">
-                <AgendaHangingText :text="entry.content" />
+              <p
+                v-if="entry.kind === 'heading'"
+                class="py-1 font-bold"
+                :class="{ 'text-gray-500': headingLines.get(index)?.empty }"
+              >
+                <AgendaHangingText :text="headingLines.get(index)?.text ?? entry.content" />
               </p>
               <p v-else-if="entry.kind === 'proposal'" class="py-1 font-medium">
                 {{ proposalMap.get(entry.proposalId ?? -1)?.subject || '議案已移出會議' }}
@@ -173,7 +170,7 @@
 
 <script setup lang="ts">
   import type { AgendaEntry, Meeting, Proposal } from '~~/shared/types/bill';
-  import { normalizeAgenda } from '~~/shared/utils/agenda';
+  import { agendaLines, normalizeAgenda, type AgendaLine } from '~~/shared/utils/agenda';
   import { vAutoResize } from '~/utils/autoResizeTextarea';
 
   const props = defineProps<{ meetings: Meeting[] }>();
@@ -212,8 +209,14 @@
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
   let saveQueue: Promise<void> = Promise.resolve();
   const proposalMap = computed(() => new Map(proposals.value.map((item) => [item.id, item])));
-  const hasElectionSection = computed(() =>
-    entries.value.some((entry) => entry.kind === 'heading' && entry.content.includes('選舉事項')),
+  // Headings numbered as published; empty sections stay listed, greyed and unnumbered.
+  const headingLines = computed(
+    () =>
+      new Map<number, AgendaLine>(
+        agendaLines(entries.value, proposals.value, { keepEmptySections: true })
+          .filter((line) => line.entry.kind === 'heading')
+          .map((line) => [line.index, line]),
+      ),
   );
 
   watch(meetingId, async (id, _oldId, onCleanup) => {
@@ -347,24 +350,6 @@
     });
     entryKeys.value.splice(index, 0, key);
     focusInsertedText(key);
-  }
-  function addElectionText() {
-    const discussionIndex = entries.value.findIndex(
-      (entry) => entry.kind === 'heading' && entry.content.includes('討論事項'),
-    );
-    if (discussionIndex < 0) return;
-    const decisionKey = crypto.randomUUID();
-    entries.value.splice(
-      discussionIndex,
-      0,
-      { kind: 'heading', content: '選舉事項', proposalId: null },
-      { kind: 'text', content: '', proposalId: null, decisionKey },
-    );
-    entries.value = normalizeAgenda(selectedMeeting.value!, proposals.value, entries.value);
-    entryKeys.value = entries.value.map(() => nextKey++);
-    const textIndex = entries.value.findIndex((entry) => entry.decisionKey === decisionKey);
-    const key = entryKeys.value[textIndex];
-    if (key !== undefined) focusInsertedText(key);
   }
   function focusInsertedText(key: number) {
     showInsertActions.value = false;
