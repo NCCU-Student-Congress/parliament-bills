@@ -1088,7 +1088,7 @@
   });
 
   const bulkUserPrompt =
-    '請把我接下來提供的議員名單整理成一行文字，每位議員的格式為「姓名<email>」，議員之間以半形逗號「,」分隔，不要加入換行、編號或其他說明。範例：王小明<wang@example.com>,李小華<lee@example.com>';
+    '把我接下來提供的議員名單整理成一行文字，每位議員的格式為「姓名<email>」，議員之間以半形逗號「,」分隔，不要加入換行、編號或其他說明。學號信箱的規範是：學號@g.nccu.edu.tw，不要預設學號格式。範例：王小明<114999999@g.nccu.edu.tw>,李小華<114999990@g.nccu.edu.tw>';
 
   function copyBulkUserPrompt() {
     navigator.clipboard
