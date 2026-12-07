@@ -29,6 +29,8 @@
   type Tone = 'info' | 'success' | 'error';
 
   const DEFAULT_DURATION = 4000;
+  // Errors usually ask for follow-up, so they stay until closed.
+  const durationFor = (tone: Tone) => (tone === 'error' ? 0 : DEFAULT_DURATION);
 
   const toast = ref<{ id: number; message: string; tone: Tone; duration: number } | null>(null);
   const toastElement = ref<HTMLElement | null>(null);
@@ -39,7 +41,7 @@
   let nextId = 0;
 
   // A newer message replaces the current one instead of stacking.
-  async function show(message: string, tone: Tone = 'info', duration = DEFAULT_DURATION) {
+  async function show(message: string, tone: Tone = 'info', duration = durationFor(tone)) {
     clearTimeout(timer);
     toast.value = { id: ++nextId, message, tone, duration };
     remaining = duration;
@@ -90,7 +92,7 @@
 
   onBeforeUnmount(() => clearTimeout(timer));
 
-  defineExpose({ show });
+  defineExpose({ show, dismiss });
 </script>
 
 <style scoped>

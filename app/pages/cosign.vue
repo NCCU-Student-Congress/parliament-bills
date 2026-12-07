@@ -11,13 +11,6 @@
       <p class="text-gray-600">議案排入會議前，議員可以連署其他人的討論案或選舉案。</p>
     </div>
 
-    <div
-      v-if="errorMessage"
-      class="mb-5 rounded-lg border border-red-200 bg-red-50 p-4 text-red-700"
-    >
-      {{ errorMessage }}
-    </div>
-
     <div v-if="error" class="rounded-lg border border-red-200 bg-red-50 p-4 text-red-700">
       無法載入可連署的議案，請稍後再試。
     </div>
@@ -74,6 +67,7 @@
         </div>
       </article>
     </div>
+    <AppToast ref="toast" />
   </div>
 </template>
 
@@ -98,7 +92,10 @@
     refresh,
   } = useRevalidatingFetch<Bill[]>('/api/proposals/signable');
   const submittingId = ref<number | null>(null);
-  const errorMessage = ref('');
+  const toast = ref<{
+    show: (message: string, tone?: 'info' | 'success' | 'error') => void;
+    dismiss: () => void;
+  } | null>(null);
 
   function confirmedCount(bill: Bill) {
     return bill.cosponsors.length;
@@ -129,7 +126,7 @@
   }
 
   async function cosign(id: number) {
-    errorMessage.value = '';
+    toast.value?.dismiss();
     submittingId.value = id;
 
     try {
@@ -142,8 +139,10 @@
         .filter((bill) => bill.meetings.length === 0);
     } catch (error) {
       const response = error as { data?: { message?: string; statusMessage?: string } };
-      errorMessage.value =
-        response.data?.message || response.data?.statusMessage || '連署失敗，請稍後再試。';
+      toast.value?.show(
+        response.data?.message || response.data?.statusMessage || '連署失敗，請稍後再試。',
+        'error',
+      );
       await refresh();
     } finally {
       submittingId.value = null;

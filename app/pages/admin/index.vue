@@ -12,20 +12,6 @@
       >
     </div>
 
-    <div
-      v-if="notice"
-      class="mb-6 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm font-bold text-green-700"
-    >
-      {{ notice }}
-    </div>
-
-    <div
-      v-if="errorMessage"
-      class="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold text-red-700"
-    >
-      {{ errorMessage }}
-    </div>
-
     <div class="admin-tabs" role="tablist" aria-label="後台子分頁">
       <button
         class="admin-tab"
@@ -918,6 +904,7 @@
         <p v-else class="schedule-empty py-6 text-center">尚無議案</p>
       </section>
     </div>
+    <AppToast ref="toast" />
   </div>
 </template>
 
@@ -959,8 +946,10 @@
     'legislators',
   ];
 
-  const notice = ref('');
-  const errorMessage = ref('');
+  const toast = ref<{
+    show: (message: string, tone?: 'info' | 'success' | 'error') => void;
+    dismiss: () => void;
+  } | null>(null);
   const isSubmitting = ref(false);
   const route = useRoute();
   const activeAdminTab = computed<AdminTab>(() =>
@@ -1016,7 +1005,7 @@
 
   async function onCommitteeAssignmentSaved() {
     assigningCommittees.value = false;
-    notice.value = '已儲存委員會分配';
+    toast.value?.show('已儲存委員會分配', 'success');
     await refreshAll();
   }
 
@@ -1155,8 +1144,6 @@
       ? [...(billMeetingSelection[bill.id] ?? previousIds), meetingId]
       : (billMeetingSelection[bill.id] ?? previousIds).filter((id) => id !== meetingId);
     billMeetingSelection[bill.id] = meetingIds;
-    notice.value = '';
-    errorMessage.value = '';
     scheduleStatus[bill.id] = { state: 'saving', message: '儲存中…' };
 
     try {
@@ -1183,9 +1170,17 @@
     }
   }
 
-  async function requestJson<T>(url: string, method: string, body?: unknown): Promise<T | null> {
-    errorMessage.value = '';
-    notice.value = '';
+  function showError(message: string) {
+    toast.value?.show(message, 'error');
+  }
+
+  async function requestJson<T>(
+    url: string,
+    method: string,
+    body?: unknown,
+    onError: (message: string) => void = showError,
+  ): Promise<T | null> {
+    toast.value?.dismiss();
     isSubmitting.value = true;
 
     try {
@@ -1203,7 +1198,7 @@
 
       return data as T;
     } catch (error) {
-      errorMessage.value = error instanceof Error ? error.message : '操作失敗';
+      onError(error instanceof Error ? error.message : '操作失敗');
       return null;
     } finally {
       isSubmitting.value = false;
@@ -1227,7 +1222,7 @@
     const result = await requestJson<Session>('/api/sessions', 'POST', {});
     if (!result) return;
 
-    notice.value = `已新增${result.title}`;
+    toast.value?.show(`已新增${result.title}`, 'success');
     await refreshAll();
   }
 
@@ -1242,7 +1237,7 @@
     if (!result) return;
 
     resetCommitteeForm();
-    notice.value = method === 'POST' ? '已新增委員會' : '已更新委員會';
+    toast.value?.show(method === 'POST' ? '已新增委員會' : '已更新委員會', 'success');
     await refreshAll();
   }
 
@@ -1260,9 +1255,9 @@
 
     resetAgencyForm();
     if (result.welcomeEmailFailed) {
-      errorMessage.value = '已新增機關，但歡迎信寄送失敗，請稍後在機關列表重寄。';
+      showError('已新增機關，但歡迎信寄送失敗，請稍後在機關列表重寄。');
     } else {
-      notice.value = method === 'POST' ? '已新增機關並寄出歡迎信' : '已更新機關';
+      toast.value?.show(method === 'POST' ? '已新增機關並寄出歡迎信' : '已更新機關', 'success');
     }
     await refreshAll();
   }
@@ -1282,9 +1277,9 @@
 
     resetUserForm();
     if (result.welcomeEmailFailed) {
-      errorMessage.value = '已新增議員，但歡迎信寄送失敗，請稍後在議員名單重寄。';
+      showError('已新增議員，但歡迎信寄送失敗，請稍後在議員名單重寄。');
     } else {
-      notice.value = '已新增議員並寄出歡迎信';
+      toast.value?.show('已新增議員並寄出歡迎信', 'success');
     }
     await refreshAll();
   }
@@ -1301,16 +1296,18 @@
       email: userEditForm.email.trim(),
       committeeIds: userEditForm.committeeIds.map(Number),
     };
-    const result = await requestJson<User>(`/api/users/${editingUserId.value}`, 'PUT', payload);
-    if (!result) {
-      // The page banner sits behind the modal, so the error is shown inside it instead.
-      userEditError.value = errorMessage.value;
-      errorMessage.value = '';
-      return;
-    }
+    userEditError.value = '';
+    // A toast would sit behind the modal, so the error is shown inside it instead.
+    const result = await requestJson<User>(
+      `/api/users/${editingUserId.value}`,
+      'PUT',
+      payload,
+      (message) => (userEditError.value = message),
+    );
+    if (!result) return;
 
     userEditDialog.value?.close();
-    notice.value = '已更新議員';
+    toast.value?.show('已更新議員', 'success');
     await refreshAll();
   }
 
@@ -1333,9 +1330,11 @@
 
     resetBulkUserForm();
     if (result.welcomeEmailFailed.length) {
-      errorMessage.value = `已新增 ${result.users.length} 位議員，但以下信箱的歡迎信寄送失敗，請稍後在議員名單重寄：${result.welcomeEmailFailed.join('、')}`;
+      showError(
+        `已新增 ${result.users.length} 位議員，但以下信箱的歡迎信寄送失敗，請稍後在議員名單重寄：${result.welcomeEmailFailed.join('、')}`,
+      );
     } else {
-      notice.value = `已新增 ${result.users.length} 位議員並寄出歡迎信`;
+      toast.value?.show(`已新增 ${result.users.length} 位議員並寄出歡迎信`, 'success');
     }
     await refreshAll();
   }
@@ -1354,7 +1353,7 @@
     );
     if (!result) return;
 
-    notice.value = `已重寄歡迎信給 ${user.name}`;
+    toast.value?.show(`已重寄歡迎信給 ${user.name}`, 'success');
   }
 
   async function submitMeeting() {
@@ -1373,7 +1372,7 @@
     if (!result) return;
 
     resetMeetingForm();
-    notice.value = method === 'POST' ? '已新增會議' : '已更新會議';
+    toast.value?.show(method === 'POST' ? '已新增會議' : '已更新會議', 'success');
     await refreshAll();
   }
 
@@ -1402,8 +1401,7 @@
     if (meeting.hasOnlineMeeting && !onlineMeetingUrls.value.has(meeting.id)) {
       await refreshOnlineLinks();
       if (!onlineMeetingUrls.value.has(meeting.id)) {
-        errorMessage.value = '無法載入線上會議連結，請重新整理後再編輯';
-        notice.value = '';
+        showError('無法載入線上會議連結，請重新整理後再編輯');
         return;
       }
     }
@@ -1427,7 +1425,7 @@
     if (!result) return;
 
     clearEditingState(type, id);
-    notice.value = `已刪除${label}`;
+    toast.value?.show(`已刪除${label}`, 'success');
     await refreshAll();
   }
 
@@ -1448,7 +1446,7 @@
     if (!result) return;
 
     if (archived) clearEditingState(type, id);
-    notice.value = `已${archived ? '封存' : '還原'}${label}「${name}」`;
+    toast.value?.show(`已${archived ? '封存' : '還原'}${label}「${name}」`, 'success');
     await refreshAll();
   }
 
@@ -1464,7 +1462,7 @@
     const result = await requestJson<{ success: boolean }>(`/api/${type}/${id}`, 'DELETE');
     if (!result) return;
 
-    notice.value = `已永久刪除${label}「${name}」`;
+    toast.value?.show(`已永久刪除${label}「${name}」`, 'success');
     await refreshAll();
   }
 

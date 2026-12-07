@@ -32,14 +32,6 @@
       <span class="ml-2 text-gray-600">載入中...</span>
     </div>
 
-    <div
-      v-if="actionError"
-      class="mb-6 rounded-lg border border-red-200 bg-red-50 p-4 text-red-700 print:hidden"
-      role="alert"
-    >
-      {{ actionError }}
-    </div>
-
     <div v-if="!pending && bill" class="space-y-6">
       <div
         class="rounded-lg border border-gray-200 bg-white p-4 shadow-sm sm:p-6 print:border-0 print:shadow-none"
@@ -341,7 +333,6 @@
   const attachmentDraft = ref<AttachmentRow[]>([]);
   const isSaving = ref(false);
   const isDeleting = ref(false);
-  const actionError = ref('');
 
   onMounted(() => {
     refreshSession();
@@ -443,6 +434,7 @@
   const SCHEDULED_LOCK_MESSAGE = '已排入會議，請先到議案排案取消排入會議';
   const toast = ref<{
     show: (message: string, tone?: 'info' | 'success' | 'error') => void;
+    dismiss: () => void;
   } | null>(null);
 
   function isLockedBySchedule(field: ProposalEditableField | undefined) {
@@ -457,7 +449,7 @@
       return;
     }
 
-    actionError.value = '';
+    toast.value?.dismiss();
     editingField.value = field;
     switch (field) {
       case 'session':
@@ -484,13 +476,13 @@
     editingField.value = null;
     draftValue.value = '';
     attachmentDraft.value = [];
-    actionError.value = '';
+    toast.value?.dismiss();
   }
 
   async function saveField() {
     if (!bill.value || !editingField.value || !isSecretariat.value) return;
 
-    actionError.value = '';
+    toast.value?.dismiss();
     isSaving.value = true;
 
     try {
@@ -511,10 +503,12 @@
       cancelEditing();
     } catch (error) {
       const response = error as { data?: { message?: string; statusMessage?: string } };
-      actionError.value =
+      toast.value?.show(
         response.data?.message ||
-        response.data?.statusMessage ||
-        (error instanceof Error ? error.message : '儲存失敗，請稍後再試。');
+          response.data?.statusMessage ||
+          (error instanceof Error ? error.message : '儲存失敗，請稍後再試。'),
+        'error',
+      );
     } finally {
       isSaving.value = false;
     }
@@ -525,7 +519,7 @@
     const target = bill.value;
     if (!window.confirm(`確定永久刪除「${target.subject}」嗎？此操作無法復原。`)) return;
 
-    actionError.value = '';
+    toast.value?.dismiss();
     isDeleting.value = true;
     try {
       await $fetch(`/api/proposals/${target.id}`, {
@@ -535,8 +529,10 @@
       window.location.assign(`/sessions/${target.session}`);
     } catch (error) {
       const response = error as { data?: { message?: string; statusMessage?: string } };
-      actionError.value =
-        response.data?.message || response.data?.statusMessage || '刪除失敗，請稍後再試。';
+      toast.value?.show(
+        response.data?.message || response.data?.statusMessage || '刪除失敗，請稍後再試。',
+        'error',
+      );
       isDeleting.value = false;
     }
   }
