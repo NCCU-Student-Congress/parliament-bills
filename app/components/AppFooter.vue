@@ -11,6 +11,12 @@
         <!-- 社群媒體連結與版權資訊 -->
         <div class="flex flex-col items-start gap-2 md:items-end">
           <!-- 未來社群媒體連結放置於此 -->
+          <NuxtLink
+            to="/third-party-notices"
+            class="text-sm text-white/70 underline-offset-4 hover:text-white hover:underline"
+          >
+            第三方授權聲明
+          </NuxtLink>
           <p class="text-sm text-white/70">© {{ currentYear }} 國立政治大學學生議會秘書處</p>
         </div>
       </div>
