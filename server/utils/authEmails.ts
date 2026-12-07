@@ -1,17 +1,20 @@
-import { generateRandomString } from 'better-auth/crypto';
 import type { H3Event } from 'h3';
 import { getRequestURL } from 'h3';
 import type { PermissionRole } from '../../shared/types/auth';
-import { useAuth } from './betterAuth';
 import { useD1Database } from './d1';
+import {
+  ORGANIZATION_NAME,
+  SITE_NAME,
+  emailButton,
+  emailCodeBox,
+  emailInfoTable,
+  emailParagraph,
+  emailSteps,
+  renderEmailLayout,
+} from './emailLayout';
+import { EMAIL_LOGO } from './emailLogo';
 import type { EmailMessage } from './resend';
 import { escapeHtml, sendEmails } from './resend';
-
-const SITE_NAME = '政大學生議會議案系統';
-const ORGANIZATION_NAME = '國立政治大學學生議會';
-// Welcome links reuse Better Auth's reset flow, which looks tokens up under this prefix.
-const RESET_IDENTIFIER_PREFIX = 'reset-password:';
-const WELCOME_TOKEN_TTL_DAYS = 7;
 
 const ROLE_LABELS: Record<PermissionRole, string> = {
   legislator: '議員',
@@ -39,17 +42,12 @@ function describeRole(recipient: WelcomeRecipient) {
   return `您可以以「${agencyName}」的名義提出議案。${shared}`;
 }
 
-function buildButton(url: string, label: string) {
-  return `<p style="margin:24px 0"><a href="${escapeHtml(url)}" style="display:inline-block;padding:12px 20px;background:#000024;color:#ffffff;border-radius:8px;font-weight:bold;text-decoration:none">${escapeHtml(label)}</a></p>`;
-}
-
 export function buildWelcomeEmail(options: {
   recipient: WelcomeRecipient;
   setPasswordUrl: string;
-  loginUrl: string;
-  expiresInDays: number;
+  siteUrl: string;
 }): EmailMessage {
-  const { recipient, setPasswordUrl, loginUrl, expiresInDays } = options;
+  const { recipient, setPasswordUrl, siteUrl } = options;
   const accountLines: Array<[string, string]> = [
     ['登入信箱', recipient.email],
     ['身分', ROLE_LABELS[recipient.role]],
@@ -60,75 +58,103 @@ export function buildWelcomeEmail(options: {
   if (recipient.role === 'legislator' && recipient.committeeNames.length) {
     accountLines.push(['委員會', recipient.committeeNames.join('、')]);
   }
-  const expiryNote = `此連結將於 ${expiresInDays} 天後失效，且只能使用一次。若連結已過期，請至登入頁點選「忘記密碼」重新取得。`;
+  const steps = [
+    '點選下方按鈕，前往設定密碼頁面。',
+    `按「寄送驗證碼」，系統會寄一組六位數驗證碼到 ${recipient.email}。`,
+    '輸入驗證碼並設定密碼，之後即可用信箱與密碼登入。',
+  ];
+  const subject = `歡迎加入${SITE_NAME}`;
 
   const text = [
     `${recipient.name} 您好：`,
     '',
-    `歡迎加入${ORGANIZATION_NAME}議案系統。秘書處已為您建立帳號：`,
+    `秘書處已為您建立${ORGANIZATION_NAME}議案系統的帳號：`,
     ...accountLines.map(([label, value]) => `${label}：${value}`),
     '',
     describeRole(recipient),
     '',
-    '請先使用以下連結設定密碼：',
-    setPasswordUrl,
-    expiryNote,
+    '開始使用前，請先設定密碼：',
+    ...steps.map((step, index) => `${index + 1}. ${step}`),
     '',
-    `設定完成後，請至 ${loginUrl} 以信箱與密碼登入。`,
+    `設定密碼：${setPasswordUrl}`,
     '',
     '如有疑問，請聯絡秘書處。',
     '',
     SITE_NAME,
   ].join('\n');
 
-  const html = [
-    `<p>${escapeHtml(recipient.name)} 您好：</p>`,
-    `<p>歡迎加入${ORGANIZATION_NAME}議案系統。秘書處已為您建立帳號：</p>`,
-    '<table style="border-collapse:collapse">',
-    ...accountLines.map(
-      ([label, value]) =>
-        `<tr><td style="padding:2px 16px 2px 0;color:#5a5a70">${escapeHtml(label)}</td><td style="padding:2px 0;font-weight:bold">${escapeHtml(value)}</td></tr>`,
+  const bodyHtml = [
+    emailParagraph(`${escapeHtml(recipient.name)} 您好：`),
+    emailParagraph(`秘書處已為您建立${ORGANIZATION_NAME}議案系統的帳號：`),
+    emailInfoTable(accountLines),
+    emailParagraph(escapeHtml(describeRole(recipient))),
+    emailParagraph('<strong>開始使用前，請先設定密碼：</strong>'),
+    emailSteps(steps.map(escapeHtml)),
+    emailButton(setPasswordUrl, '設定密碼'),
+    emailParagraph(
+      `按鈕無法使用時，請開啟：<a href="${escapeHtml(setPasswordUrl)}" style="color:#5a5a70;word-break:break-all">${escapeHtml(setPasswordUrl)}</a>`,
+      { muted: true },
     ),
-    '</table>',
-    `<p>${escapeHtml(describeRole(recipient))}</p>`,
-    '<p>請先設定密碼：</p>',
-    buildButton(setPasswordUrl, '設定密碼並開始使用'),
-    `<p style="color:#5a5a70;font-size:14px">${escapeHtml(expiryNote)}</p>`,
-    `<p>設定完成後，請至 <a href="${escapeHtml(loginUrl)}">${escapeHtml(loginUrl)}</a> 以信箱與密碼登入。</p>`,
-    '<p>如有疑問，請聯絡秘書處。</p>',
-    `<p>${SITE_NAME}</p>`,
+    emailParagraph('如有疑問，請聯絡秘書處。', { muted: true }),
   ].join('');
 
-  return { to: recipient.email, subject: `歡迎加入${SITE_NAME}`, html, text };
+  return {
+    to: recipient.email,
+    subject,
+    html: renderEmailLayout({
+      subject,
+      preheader: '秘書處已為您建立帳號，請先設定密碼後開始使用。',
+      heading: '歡迎加入議案系統',
+      bodyHtml,
+      siteUrl,
+    }),
+    text,
+    attachments: [EMAIL_LOGO],
+  };
 }
 
-export function buildPasswordResetEmail(options: {
+export function buildVerificationCodeEmail(options: {
   to: string;
-  setPasswordUrl: string;
+  code: string;
   expiresInMinutes: number;
 }): EmailMessage {
-  const expiryNote = `此連結將於 ${options.expiresInMinutes} 分鐘後失效，且只能使用一次。`;
-  const ignoreNote = '如果你沒有要求重設密碼，請忽略這封信，你的密碼不會改變。';
+  const { code, expiresInMinutes } = options;
+  const subject = `${code} 是您的議案系統驗證碼`;
+  const expiryNote = `驗證碼 ${expiresInMinutes} 分鐘內有效，只能使用一次。請勿將驗證碼提供給任何人。`;
+  const ignoreNote = '如果您沒有要求設定或重設密碼，請忽略這封信，您的密碼不會改變。';
 
   const text = [
-    '請使用以下連結設定議案系統的新密碼：',
-    options.setPasswordUrl,
+    `您的議案系統驗證碼：${code}`,
     '',
+    '請在設定密碼頁面輸入這組驗證碼。',
     expiryNote,
     ignoreNote,
   ].join('\n');
-  const html = [
-    '<p>請使用以下連結設定議案系統的新密碼：</p>',
-    buildButton(options.setPasswordUrl, '設定新密碼'),
-    `<p>${escapeHtml(expiryNote)}</p>`,
-    `<p>${escapeHtml(ignoreNote)}</p>`,
+
+  const bodyHtml = [
+    emailParagraph('請在設定密碼頁面輸入以下驗證碼：'),
+    emailCodeBox(code, '驗證碼'),
+    emailParagraph(escapeHtml(expiryNote), { muted: true }),
+    emailParagraph(escapeHtml(ignoreNote), { muted: true }),
   ].join('');
 
-  return { to: options.to, subject: '議案系統密碼重設', html, text };
+  return {
+    to: options.to,
+    subject,
+    html: renderEmailLayout({
+      subject,
+      preheader: `您的驗證碼是 ${code}，${expiresInMinutes} 分鐘內有效。`,
+      heading: '您的驗證碼',
+      bodyHtml,
+    }),
+    text,
+    attachments: [EMAIL_LOGO],
+  };
 }
 
-// Issues a set-password link for each user and mails it inside a welcome letter. Returns the
-// addresses whose mail could not be sent, so the admin page can offer to resend.
+// The welcome letter carries no secret: its link only fills in the address on the set-password
+// page, where the user asks for a code. Returns the addresses whose mail could not be sent, so the
+// admin page can offer to resend.
 export async function sendWelcomeEmails(event: H3Event, userIds: number[]) {
   if (!userIds.length) return [];
 
@@ -170,33 +196,20 @@ export async function sendWelcomeEmails(event: H3Event, userIds: number[]) {
     committeeNamesByUser.set(membership.user_id, names);
   }
 
-  const { internalAdapter } = await useAuth(event).$context;
   const origin = getRequestURL(event).origin;
-  const expiresAt = new Date(Date.now() + WELCOME_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000);
-  const messages: EmailMessage[] = [];
-
-  for (const user of users) {
-    const token = generateRandomString(32, 'a-z', 'A-Z', '0-9');
-    await internalAdapter.createVerificationValue({
-      identifier: `${RESET_IDENTIFIER_PREFIX}${token}`,
-      value: String(user.id),
-      expiresAt,
-    });
-    messages.push(
-      buildWelcomeEmail({
-        recipient: {
-          name: user.name,
-          email: user.email,
-          role: user.permission_role,
-          agencyName: user.agency_name,
-          committeeNames: committeeNamesByUser.get(user.id) ?? [],
-        },
-        setPasswordUrl: `${origin}/login/set-password?token=${encodeURIComponent(token)}`,
-        loginUrl: `${origin}/login`,
-        expiresInDays: WELCOME_TOKEN_TTL_DAYS,
-      }),
-    );
-  }
+  const messages = users.map((user) =>
+    buildWelcomeEmail({
+      recipient: {
+        name: user.name,
+        email: user.email,
+        role: user.permission_role,
+        agencyName: user.agency_name,
+        committeeNames: committeeNamesByUser.get(user.id) ?? [],
+      },
+      setPasswordUrl: `${origin}/login/set-password?email=${encodeURIComponent(user.email)}`,
+      siteUrl: origin,
+    }),
+  );
 
   return sendEmails(event, messages);
 }

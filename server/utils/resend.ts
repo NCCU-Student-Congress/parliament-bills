@@ -2,17 +2,29 @@ import type { H3Event } from 'h3';
 import { createError } from 'h3';
 import { getEnv, isAuthBypassEnabled } from './auth';
 
+// Field names follow Resend's REST API. An attachment with a content_id is shown inline wherever
+// the HTML refers to it as cid:<content_id>.
+export interface EmailAttachment {
+  filename: string;
+  content: string;
+  content_type: string;
+  content_id?: string;
+}
+
 export interface EmailMessage {
   to: string;
   subject: string;
   html: string;
   text: string;
+  attachments?: EmailAttachment[];
 }
 
 const DEFAULT_FROM_EMAIL = 'bill@notify.nccusc.org';
 const DEFAULT_FROM_NAME = '政大學生議會議案系統';
-// Resend allows about two requests a second, so several messages go out as one batch request.
-const BATCH_SIZE = 100;
+// Resend takes about two requests a second. Its batch endpoint cannot carry the inline logo, so
+// messages go out one by one with a gap between them.
+const SEND_INTERVAL_MS = 550;
+const MAX_RETRY_WAIT_MS = 5000;
 
 function getFromAddress(event: H3Event) {
   const email = getEnv(event, 'RESEND_FROM_EMAIL') || DEFAULT_FROM_EMAIL;
@@ -29,27 +41,36 @@ export function escapeHtml(value: string) {
     .replace(/'/g, '&#39;');
 }
 
-async function postToResend(event: H3Event, path: string, body: unknown) {
-  const apiKey = getEnv(event, 'RESEND_API_KEY');
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-  if (!apiKey) {
-    throw createError({
-      statusCode: 500,
-      statusMessage: 'Server Misconfigured',
-      message: '尚未設定 RESEND_API_KEY',
+function getRetryWait(response: Response) {
+  const seconds = Number(response.headers.get('retry-after'));
+  return Number.isFinite(seconds) && seconds > 0
+    ? Math.min(seconds * 1000, MAX_RETRY_WAIT_MS)
+    : SEND_INTERVAL_MS * 2;
+}
+
+// A rate-limited request is retried once under the same idempotency key, so Resend never sends
+// the message twice.
+async function postToResend(apiKey: string, body: unknown) {
+  const idempotencyKey = crypto.randomUUID();
+  const post = () =>
+    fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        'Idempotency-Key': idempotencyKey,
+        'User-Agent': 'parliament-bills/1.0',
+      },
+      body: JSON.stringify(body),
     });
-  }
 
-  const response = await fetch(`https://api.resend.com${path}`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-      'Idempotency-Key': crypto.randomUUID(),
-      'User-Agent': 'parliament-bills/1.0',
-    },
-    body: JSON.stringify(body),
-  });
+  let response = await post();
+  if (response.status === 429) {
+    await sleep(getRetryWait(response));
+    response = await post();
+  }
 
   if (!response.ok) {
     const resendError = (await response.json().catch(() => null)) as {
@@ -70,7 +91,7 @@ async function postToResend(event: H3Event, path: string, body: unknown) {
   }
 }
 
-// Sends each chunk separately and returns the recipients whose chunk failed, so one bad request
+// Sends each message on its own and returns the recipients whose mail failed, so one bad request
 // does not hide which people did get their mail.
 export async function sendEmails(event: H3Event, messages: EmailMessage[]) {
   // The local bypass never reaches Resend; the messages go to the server terminal instead.
@@ -83,18 +104,23 @@ export async function sendEmails(event: H3Event, messages: EmailMessage[]) {
     return [];
   }
 
+  const apiKey = getEnv(event, 'RESEND_API_KEY');
+
+  if (!apiKey) {
+    console.error('[resend] 尚未設定 RESEND_API_KEY');
+    return messages.map((message) => message.to);
+  }
+
   const from = getFromAddress(event);
   const failed: string[] = [];
 
-  for (let start = 0; start < messages.length; start += BATCH_SIZE) {
-    const chunk = messages.slice(start, start + BATCH_SIZE);
-    const payload = chunk.map((message) => ({ from, ...message, to: [message.to] }));
+  for (const [index, message] of messages.entries()) {
+    if (index > 0) await sleep(SEND_INTERVAL_MS);
 
     try {
-      if (payload.length === 1) await postToResend(event, '/emails', payload[0]);
-      else await postToResend(event, '/emails/batch', payload);
+      await postToResend(apiKey, { from, ...message, to: [message.to] });
     } catch {
-      failed.push(...chunk.map((message) => message.to));
+      failed.push(message.to);
     }
   }
 

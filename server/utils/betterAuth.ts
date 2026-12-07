@@ -2,9 +2,10 @@ import type { BetterAuthPlugin } from 'better-auth';
 import { betterAuth } from 'better-auth';
 import { APIError, createAuthEndpoint, createAuthMiddleware, isAPIError } from 'better-auth/api';
 import { setSessionCookie } from 'better-auth/cookies';
+import { emailOTP } from 'better-auth/plugins/email-otp';
 import type { H3Event } from 'h3';
 import { createError, getRequestURL, isError } from 'h3';
-import { buildPasswordResetEmail } from './authEmails';
+import { buildVerificationCodeEmail } from './authEmails';
 import { getEnv, isAuthBypassEnabled } from './auth';
 import { useD1Database } from './d1';
 import { hashPassword, verifyPassword } from './password';
@@ -12,15 +13,32 @@ import { sendEmails } from './resend';
 import { verifyTurnstileToken } from './turnstile';
 
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 12;
-const RESET_TOKEN_TTL_SECONDS = 60 * 60;
+const OTP_TTL_SECONDS = 60 * 10;
+const OTP_ALLOWED_ATTEMPTS = 5;
 const MAX_FAILED_LOGINS = 10;
 const LOGIN_LOCK_SECONDS = 60 * 15;
 const BYPASS_ADMIN_EMAIL = 'test@test.test';
 const TURNSTILE_HEADER = 'x-turnstile-token';
 const TURNSTILE_ACTIONS: Record<string, string> = {
   '/sign-in/email': 'login',
-  '/request-password-reset': 'password_reset',
+  '/email-otp/request-password-reset': 'password_reset',
 };
+// Codes are only used to set or reset a password. Better Auth's link-based reset and the plugin's
+// other routes stay off; /sign-in/email-otp in particular would allow signing in with a code alone.
+const DISABLED_PATHS = [
+  '/sign-up/email',
+  '/update-user',
+  '/change-email',
+  '/delete-user',
+  '/request-password-reset',
+  '/reset-password',
+  '/email-otp/send-verification-otp',
+  '/email-otp/verify-email',
+  '/sign-in/email-otp',
+  '/forget-password/email-otp',
+  '/email-otp/request-email-change',
+  '/email-otp/change-email',
+];
 
 function normalizeEmail(value: unknown) {
   return typeof value === 'string' ? value.trim().toLowerCase() : '';
@@ -208,7 +226,11 @@ function createAuth(event: H3Event) {
       fields: { lastRequest: 'last_request' },
       customRules: {
         '/sign-in/email': { window: 60, max: 10 },
-        '/request-password-reset': { window: 600, max: 3 },
+        '/email-otp/request-password-reset': { window: 600, max: 3 },
+        // Each code allows only a few wrong guesses, so these can be looser than the plugin's
+        // default of three a minute without letting someone run through the codes.
+        '/email-otp/check-verification-otp': { window: 60, max: 10 },
+        '/email-otp/reset-password': { window: 60, max: 10 },
       },
     },
     advanced: {
@@ -222,42 +244,17 @@ function createAuth(event: H3Event) {
       },
     },
     // Accounts are created by the secretariat, and profile changes go through the admin page.
-    disabledPaths: ['/sign-up/email', '/update-user', '/change-email', '/delete-user'],
+    disabledPaths: DISABLED_PATHS,
     emailAndPassword: {
       enabled: true,
       disableSignUp: true,
       minPasswordLength: 8,
       maxPasswordLength: 128,
-      resetPasswordTokenExpiresIn: RESET_TOKEN_TTL_SECONDS,
       revokeSessionsOnPasswordReset: true,
       password: { hash: hashPassword, verify: verifyPassword },
-      // Mail failures are logged by sendEmails; the response stays the same either way so it
-      // never shows which addresses have an account.
-      sendResetPassword: async ({ user, token }) => {
-        const account = await db
-          .prepare('SELECT archived_at FROM users WHERE id = ?')
-          .bind(Number(user.id))
-          .first<{ archived_at: string | null }>();
-        if (account?.archived_at) return;
-
-        await sendEmails(event, [
-          buildPasswordResetEmail({
-            to: user.email,
-            setPasswordUrl: `${origin}/login/set-password?token=${encodeURIComponent(token)}`,
-            expiresInMinutes: RESET_TOKEN_TTL_SECONDS / 60,
-          }),
-        ]);
-      },
-      // A new password clears the lockout and retires every other welcome or reset link.
+      // A new password clears the lockout.
       onPasswordReset: async ({ user }) => {
-        await db.batch([
-          db
-            .prepare(
-              'UPDATE users SET failed_login_count = 0, login_locked_until = NULL WHERE id = ?',
-            )
-            .bind(Number(user.id)),
-          db.prepare('DELETE FROM auth_verifications WHERE value = ?').bind(String(user.id)),
-        ]);
+        await clearFailedLogins(user.id);
       },
     },
     hooks: {
@@ -305,7 +302,38 @@ function createAuth(event: H3Event) {
         }
       }),
     },
-    plugins: bypassEnabled ? [devBypassPlugin(event)] : [],
+    plugins: [
+      emailOTP({
+        otpLength: 6,
+        expiresIn: OTP_TTL_SECONDS,
+        allowedAttempts: OTP_ALLOWED_ATTEMPTS,
+        disableSignUp: true,
+        // Asking again within the expiry resends the same code, so a second request never breaks
+        // the code someone is already typing. Wrong guesses still count against it.
+        resendStrategy: 'reuse',
+        storeOTP: 'encrypted',
+        // Mail failures are logged by sendEmails; the response stays the same either way so it
+        // never shows which addresses have an account.
+        sendVerificationOTP: async ({ email, otp, type }) => {
+          if (type !== 'forget-password') return;
+
+          const account = await db
+            .prepare('SELECT archived_at FROM users WHERE email = ?')
+            .bind(email)
+            .first<{ archived_at: string | null }>();
+          if (!account || account.archived_at) return;
+
+          await sendEmails(event, [
+            buildVerificationCodeEmail({
+              to: email,
+              code: otp,
+              expiresInMinutes: OTP_TTL_SECONDS / 60,
+            }),
+          ]);
+        },
+      }),
+      ...(bypassEnabled ? [devBypassPlugin(event)] : []),
+    ],
   });
 }
 

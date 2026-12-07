@@ -111,7 +111,7 @@
           <div class="mb-1.5 flex items-baseline justify-between gap-3">
             <label for="password" class="block text-sm font-black text-[#12122b]">密碼</label>
             <NuxtLink
-              to="/login/forgot"
+              to="/login/set-password"
               class="text-sm font-bold text-primary hover:text-[#e60012] hover:underline"
             >
               忘記密碼／首次設定
