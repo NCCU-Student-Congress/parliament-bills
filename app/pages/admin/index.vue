@@ -232,6 +232,10 @@
             <span>名稱</span>
             <input v-model="agencyForm.name" required class="control" placeholder="學生會" />
           </label>
+          <label class="field">
+            <span>團體 Email</span>
+            <input v-model="agencyForm.email" required type="email" class="control" />
+          </label>
           <div class="form-actions">
             <button
               class="btn btn-primary w-28 justify-center"
@@ -252,18 +256,40 @@
         </form>
 
         <div class="table-wrap" role="region" aria-label="機關列表" tabindex="0">
-          <table class="admin-table">
+          <table class="admin-table admin-table-wide">
             <thead>
               <tr>
                 <th>名稱</th>
+                <th>團體 Email</th>
+                <th>密碼</th>
                 <th>操作</th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="agency in agencies" :key="agency.id" class="data-row">
-                <td data-label="名稱">{{ agency.name }}</td>
+                <td data-label="名稱">
+                  {{ agency.name }}<span v-if="agency.isSecretariat">（系統管理）</span>
+                </td>
+                <td data-label="團體 Email">{{ agency.email ?? '未設定' }}</td>
+                <td data-label="密碼">{{ agency.hasPassword ? '已設定' : '未設定' }}</td>
                 <td data-label="操作">
                   <div class="row-actions">
+                    <button
+                      v-if="agency.accountId"
+                      class="icon-action"
+                      type="button"
+                      :aria-label="`重寄歡迎信給 ${agency.name}`"
+                      :title="`重寄歡迎信給 ${agency.name}`"
+                      @click="
+                        resendWelcomeEmail({
+                          id: agency.accountId,
+                          name: agency.name,
+                          hasPassword: agency.hasPassword,
+                        })
+                      "
+                    >
+                      <EnvelopeIcon class="h-5 w-5" aria-hidden="true" />
+                    </button>
                     <button
                       class="icon-action"
                       type="button"
@@ -274,6 +300,7 @@
                       <PencilIcon class="h-5 w-5" aria-hidden="true" />
                     </button>
                     <button
+                      v-if="!agency.isSecretariat"
                       class="icon-action danger"
                       type="button"
                       :aria-label="`刪除機關 ${agency.name}`"
@@ -286,10 +313,10 @@
                 </td>
               </tr>
               <tr v-if="agenciesLoading">
-                <td colspan="2" class="loading-cell"><LoadingSpinner /></td>
+                <td colspan="4" class="loading-cell"><LoadingSpinner /></td>
               </tr>
               <tr v-else-if="agencies.length === 0">
-                <td colspan="2" class="empty-cell">尚無機關</td>
+                <td colspan="4" class="empty-cell">尚無機關</td>
               </tr>
             </tbody>
           </table>
@@ -298,7 +325,7 @@
 
       <section class="admin-section">
         <div class="section-head">
-          <h2 class="section-title">人員</h2>
+          <h2 class="section-title">議員</h2>
         </div>
 
         <form class="form-grid" @submit.prevent="submitUser">
@@ -310,35 +337,14 @@
             <span>Email</span>
             <input v-model="userForm.email" required type="email" class="control" />
           </label>
-          <label class="field">
-            <span>權限角色</span>
-            <select v-model="userForm.permissionRole" class="control">
-              <option value="legislator">議員</option>
-              <option value="secretariat_admin">秘書處</option>
-              <option value="agency">機關</option>
-            </select>
-          </label>
-          <label v-if="userForm.permissionRole === 'agency'" class="field md:col-span-2">
-            <span>所屬機關</span>
-            <select v-model="userForm.agencyId" required class="control">
-              <option value="" disabled>請選擇機關</option>
-              <option v-for="agency in agencies" :key="agency.id" :value="String(agency.id)">
-                {{ agency.name }}
-              </option>
-            </select>
-          </label>
-          <fieldset v-else class="field md:col-span-2">
+          <fieldset class="field md:col-span-2">
             <legend>所屬委員會（可複選）</legend>
-            <div
-              class="checkbox-list"
-              :class="{ disabled: userForm.permissionRole === 'secretariat_admin' }"
-            >
+            <div class="checkbox-list">
               <label v-for="committee in committees" :key="committee.id" class="checkbox-option">
                 <input
                   v-model="userForm.committeeIds"
                   type="checkbox"
                   :value="String(committee.id)"
-                  :disabled="userForm.permissionRole === 'secretariat_admin'"
                 />
                 {{ committee.name }}
               </label>
@@ -353,7 +359,7 @@
               type="submit"
               :disabled="isSubmitting"
             >
-              {{ editingUserId === null ? '新增人員' : '儲存人員' }}
+              {{ editingUserId === null ? '新增議員' : '儲存議員' }}
             </button>
             <button
               v-if="editingUserId !== null"
@@ -378,35 +384,14 @@
               placeholder="姓名<email>,姓名<email>"
             ></textarea>
           </label>
-          <label class="field">
-            <span>權限角色</span>
-            <select v-model="bulkUserForm.permissionRole" class="control">
-              <option value="legislator">議員</option>
-              <option value="secretariat_admin">秘書處</option>
-              <option value="agency">機關</option>
-            </select>
-          </label>
-          <label v-if="bulkUserForm.permissionRole === 'agency'" class="field">
-            <span>所屬機關</span>
-            <select v-model="bulkUserForm.agencyId" required class="control">
-              <option value="" disabled>請選擇機關</option>
-              <option v-for="agency in agencies" :key="agency.id" :value="String(agency.id)">
-                {{ agency.name }}
-              </option>
-            </select>
-          </label>
-          <fieldset v-else class="field">
+          <fieldset class="field md:col-span-2">
             <legend>所屬委員會（可複選）</legend>
-            <div
-              class="checkbox-list"
-              :class="{ disabled: bulkUserForm.permissionRole === 'secretariat_admin' }"
-            >
+            <div class="checkbox-list">
               <label v-for="committee in committees" :key="committee.id" class="checkbox-option">
                 <input
                   v-model="bulkUserForm.committeeIds"
                   type="checkbox"
                   :value="String(committee.id)"
-                  :disabled="bulkUserForm.permissionRole === 'secretariat_admin'"
                 />
                 {{ committee.name }}
               </label>
@@ -417,7 +402,7 @@
           </fieldset>
           <div class="form-actions md:col-span-2">
             <button class="btn btn-primary" type="submit" :disabled="isSubmitting">
-              大量新增人員
+              大量新增議員
             </button>
             <button class="btn btn-secondary" type="button" @click="resetBulkUserForm">清空</button>
           </div>
@@ -426,15 +411,14 @@
 
       <section class="admin-section">
         <div class="section-head">
-          <h2 class="section-title">成員名單</h2>
+          <h2 class="section-title">議員名單</h2>
         </div>
-        <div class="table-wrap" role="region" aria-label="成員名單" tabindex="0">
+        <div class="table-wrap" role="region" aria-label="議員名單" tabindex="0">
           <table class="admin-table admin-table-wide">
             <thead>
               <tr>
                 <th>姓名</th>
                 <th>Email</th>
-                <th>權限</th>
                 <th>委員會</th>
                 <th>密碼</th>
                 <th>操作</th>
@@ -444,7 +428,6 @@
               <tr v-for="user in users" :key="user.id" class="data-row">
                 <td data-label="姓名">{{ user.name }}</td>
                 <td data-label="Email">{{ user.email }}</td>
-                <td data-label="權限">{{ getRoleLabel(user) }}</td>
                 <td data-label="委員會">{{ getCommitteeNames(user.committeeIds) }}</td>
                 <td data-label="密碼">{{ user.hasPassword ? '已設定' : '未設定' }}</td>
                 <td data-label="操作">
@@ -461,8 +444,8 @@
                     <button
                       class="icon-action"
                       type="button"
-                      :aria-label="`編輯人員 ${user.name}`"
-                      :title="`編輯人員 ${user.name}`"
+                      :aria-label="`編輯議員 ${user.name}`"
+                      :title="`編輯議員 ${user.name}`"
                       @click="editUser(user)"
                     >
                       <PencilIcon class="h-5 w-5" aria-hidden="true" />
@@ -470,9 +453,9 @@
                     <button
                       class="icon-action danger"
                       type="button"
-                      :aria-label="`刪除人員 ${user.name}`"
-                      :title="`刪除人員 ${user.name}`"
-                      @click="deleteResource('users', user.id, '人員')"
+                      :aria-label="`刪除議員 ${user.name}`"
+                      :title="`刪除議員 ${user.name}`"
+                      @click="deleteResource('users', user.id, '議員')"
                     >
                       <TrashIcon class="h-5 w-5" aria-hidden="true" />
                     </button>
@@ -480,10 +463,10 @@
                 </td>
               </tr>
               <tr v-if="usersLoading">
-                <td colspan="6" class="loading-cell"><LoadingSpinner /></td>
+                <td colspan="5" class="loading-cell"><LoadingSpinner /></td>
               </tr>
               <tr v-else-if="users.length === 0">
-                <td colspan="6" class="empty-cell">尚無人員</td>
+                <td colspan="5" class="empty-cell">尚無議員</td>
               </tr>
             </tbody>
           </table>
@@ -836,21 +819,17 @@
   >({});
 
   const committeeForm = reactive({ name: '' });
-  const agencyForm = reactive({ name: '' });
+  const agencyForm = reactive({ name: '', email: '' });
 
   const userForm = reactive({
     name: '',
     email: '',
-    permissionRole: 'legislator',
     committeeIds: [] as string[],
-    agencyId: '',
   });
 
   const bulkUserForm = reactive({
     entries: '',
-    permissionRole: 'legislator',
     committeeIds: [] as string[],
-    agencyId: '',
   });
 
   const meetingForm = reactive({
@@ -1039,15 +1018,23 @@
   }
 
   async function submitAgency() {
-    const payload = { name: agencyForm.name.trim() };
+    const payload = { name: agencyForm.name.trim(), email: agencyForm.email.trim() };
     const url =
       editingAgencyId.value === null ? '/api/agencies' : `/api/agencies/${editingAgencyId.value}`;
     const method = editingAgencyId.value === null ? 'POST' : 'PUT';
-    const result = await requestJson<Agency>(url, method, payload);
+    const result = await requestJson<Agency & { welcomeEmailFailed?: boolean }>(
+      url,
+      method,
+      payload,
+    );
     if (!result) return;
 
     resetAgencyForm();
-    notice.value = method === 'POST' ? '已新增機關' : '已更新機關';
+    if (result.welcomeEmailFailed) {
+      errorMessage.value = '已新增機關，但歡迎信寄送失敗，請稍後在機關列表重寄。';
+    } else {
+      notice.value = method === 'POST' ? '已新增機關並寄出歡迎信' : '已更新機關';
+    }
     await refreshAll();
   }
 
@@ -1055,10 +1042,7 @@
     const payload = {
       name: userForm.name.trim(),
       email: userForm.email.trim(),
-      permissionRole: userForm.permissionRole,
-      committeeIds:
-        userForm.permissionRole === 'legislator' ? userForm.committeeIds.map(Number) : [],
-      agencyId: userForm.permissionRole === 'agency' ? Number(userForm.agencyId) : null,
+      committeeIds: userForm.committeeIds.map(Number),
     };
     const url = editingUserId.value === null ? '/api/users' : `/api/users/${editingUserId.value}`;
     const method = editingUserId.value === null ? 'POST' : 'PUT';
@@ -1067,9 +1051,9 @@
 
     resetUserForm();
     if (result.welcomeEmailFailed) {
-      errorMessage.value = '已新增人員，但歡迎信寄送失敗，請稍後在成員名單重寄。';
+      errorMessage.value = '已新增議員，但歡迎信寄送失敗，請稍後在議員名單重寄。';
     } else {
-      notice.value = method === 'POST' ? '已新增人員並寄出歡迎信' : '已更新人員';
+      notice.value = method === 'POST' ? '已新增議員並寄出歡迎信' : '已更新議員';
     }
     await refreshAll();
   }
@@ -1077,10 +1061,7 @@
   async function submitBulkUsers() {
     const payload = {
       entries: bulkUserForm.entries.trim(),
-      permissionRole: bulkUserForm.permissionRole,
-      committeeIds:
-        bulkUserForm.permissionRole === 'legislator' ? bulkUserForm.committeeIds.map(Number) : [],
-      agencyId: bulkUserForm.permissionRole === 'agency' ? Number(bulkUserForm.agencyId) : null,
+      committeeIds: bulkUserForm.committeeIds.map(Number),
     };
     const result = await requestJson<{ users: User[]; welcomeEmailFailed: string[] }>(
       '/api/users/bulk',
@@ -1091,14 +1072,15 @@
 
     resetBulkUserForm();
     if (result.welcomeEmailFailed.length) {
-      errorMessage.value = `已新增 ${result.users.length} 位人員，但以下信箱的歡迎信寄送失敗，請稍後在成員名單重寄：${result.welcomeEmailFailed.join('、')}`;
+      errorMessage.value = `已新增 ${result.users.length} 位議員，但以下信箱的歡迎信寄送失敗，請稍後在議員名單重寄：${result.welcomeEmailFailed.join('、')}`;
     } else {
-      notice.value = `已新增 ${result.users.length} 位人員並寄出歡迎信`;
+      notice.value = `已新增 ${result.users.length} 位議員並寄出歡迎信`;
     }
     await refreshAll();
   }
 
-  async function resendWelcomeEmail(user: User) {
+  // Takes a person or an agency's account.
+  async function resendWelcomeEmail(user: Pick<User, 'id' | 'name' | 'hasPassword'>) {
     const prompt = user.hasPassword
       ? `${user.name} 已設定密碼。仍要重寄歡迎信嗎？信中連結可用來重設密碼。`
       : `確定要重寄歡迎信給 ${user.name} 嗎？`;
@@ -1142,15 +1124,14 @@
   function editAgency(agency: Agency) {
     editingAgencyId.value = agency.id;
     agencyForm.name = agency.name;
+    agencyForm.email = agency.email ?? '';
   }
 
   function editUser(user: User) {
     editingUserId.value = user.id;
     userForm.name = user.name;
     userForm.email = user.email;
-    userForm.permissionRole = user.permissionRole;
     userForm.committeeIds = user.committeeIds.map(String);
-    userForm.agencyId = user.agencyId ? String(user.agencyId) : '';
   }
 
   async function editMeeting(meeting: Meeting) {
@@ -1202,22 +1183,19 @@
   function resetAgencyForm() {
     editingAgencyId.value = null;
     agencyForm.name = '';
+    agencyForm.email = '';
   }
 
   function resetUserForm() {
     editingUserId.value = null;
     userForm.name = '';
     userForm.email = '';
-    userForm.permissionRole = 'legislator';
     userForm.committeeIds = [];
-    userForm.agencyId = '';
   }
 
   function resetBulkUserForm() {
     bulkUserForm.entries = '';
-    bulkUserForm.permissionRole = 'legislator';
     bulkUserForm.committeeIds = [];
-    bulkUserForm.agencyId = '';
   }
 
   function resetMeetingForm() {
@@ -1230,30 +1208,6 @@
     meetingForm.meetingDate = '';
     meetingForm.meetingTime = '';
   }
-
-  watch(
-    () => userForm.permissionRole,
-    (permissionRole) => {
-      if (permissionRole !== 'legislator') {
-        userForm.committeeIds = [];
-      }
-      if (permissionRole !== 'agency') {
-        userForm.agencyId = '';
-      }
-    },
-  );
-
-  watch(
-    () => bulkUserForm.permissionRole,
-    (permissionRole) => {
-      if (permissionRole !== 'legislator') {
-        bulkUserForm.committeeIds = [];
-      }
-      if (permissionRole !== 'agency') {
-        bulkUserForm.agencyId = '';
-      }
-    },
-  );
 
   function toIsoString(datePart: string, timePart: string) {
     if (!datePart || !timePart) return '';
@@ -1326,13 +1280,6 @@
   function getCommitteeName(id: number | null) {
     if (!id) return '無（大會）';
     return committees.value.find((committee) => committee.id === id)?.name ?? '未設定';
-  }
-
-  function getRoleLabel(user: User) {
-    if (user.permissionRole === 'secretariat_admin') return '秘書處';
-    if (user.permissionRole !== 'agency') return '議員';
-    const agency = agencies.value.find((item) => item.id === user.agencyId);
-    return `機關（${agency?.name ?? '未知機關'}）`;
   }
 
   function getCommitteeNames(ids: number[]) {

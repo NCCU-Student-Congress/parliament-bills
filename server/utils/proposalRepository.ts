@@ -17,7 +17,6 @@ import type {
   User,
 } from '../../shared/types/bill';
 import { isProposalType } from '../../shared/types/bill';
-import type { PermissionRole } from '../../shared/types/auth';
 import { isPermissionRole } from '../../shared/types/auth';
 import { getCurrentTerm, getEarliestTerm, parseTermCode } from '../../shared/utils/term';
 import { normalizeAttachmentUrl } from '../../shared/utils/attachment';
@@ -32,27 +31,39 @@ interface CommitteeRow {
   updated_at: string;
 }
 
-type AgencyRow = CommitteeRow;
+interface AgencyRow extends CommitteeRow {
+  account_id: number | null;
+  email: string | null;
+  is_secretariat: number;
+  has_password: number;
+}
 
 interface UserRow {
   id: number;
   name: string;
   email: string;
-  permission_role: PermissionRole;
-  agency_id: number | null;
   created_at: string;
   updated_at: string;
   has_password: number;
 }
 
 // A user has a password once they finish the welcome or reset link.
-const USER_COLUMNS = `id, name, email, permission_role, agency_id, created_at, updated_at,
-  EXISTS (
+const HAS_PASSWORD = `EXISTS (
     SELECT 1 FROM auth_accounts
     WHERE auth_accounts.user_id = users.id
       AND auth_accounts.provider_id = 'credential'
       AND auth_accounts.password IS NOT NULL
-  ) AS has_password`;
+  )`;
+
+const USER_COLUMNS = `id, name, email, created_at, updated_at, ${HAS_PASSWORD} AS has_password`;
+
+// Every agency signs in with the one account whose agency_id points at it.
+const AGENCY_SELECT = `SELECT agencies.id, agencies.name, agencies.created_at, agencies.updated_at,
+    users.id AS account_id, users.email,
+    COALESCE(users.permission_role = 'secretariat_admin', 0) AS is_secretariat,
+    COALESCE(${HAS_PASSWORD}, 0) AS has_password
+  FROM agencies
+  LEFT JOIN users ON users.agency_id = agencies.id`;
 
 interface SessionRow {
   id: number;
@@ -141,17 +152,13 @@ interface NormalizedProposalInput {
 interface UserInput {
   name?: unknown;
   email?: unknown;
-  permissionRole?: unknown;
   committeeIds?: unknown;
-  agencyId?: unknown;
 }
 
 interface NormalizedUserInput {
   name: string;
   email: string;
-  permissionRole: PermissionRole;
   committeeIds: number[];
-  agencyId: number | null;
 }
 
 const PROPOSAL_COLUMNS = `
@@ -303,6 +310,10 @@ function rowToAgency(row: AgencyRow): Agency {
   return {
     id: row.id,
     name: row.name,
+    accountId: row.account_id,
+    email: row.email,
+    isSecretariat: Boolean(row.is_secretariat),
+    hasPassword: Boolean(row.has_password),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -313,9 +324,7 @@ function rowToUser(row: UserRow, committeeIds: number[]): User {
     id: row.id,
     name: row.name,
     email: row.email,
-    permissionRole: row.permission_role,
     committeeIds,
-    agencyId: row.agency_id,
     hasPassword: Boolean(row.has_password),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -655,10 +664,21 @@ function normalizeProposalInput(input: ProposalInput): NormalizedProposalInput {
   };
 }
 
+function normalizeEmailInput(value: unknown) {
+  const email = cleanString(value).toLowerCase();
+  if (!email) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: 'Bad Request',
+      message: 'Email 為必填欄位',
+    });
+  }
+  return email;
+}
+
+// Personal accounts are always legislators; agency accounts are managed with their agency.
 function normalizeUserInput(input: UserInput): NormalizedUserInput {
   const name = cleanString(input.name);
-  const email = cleanString(input.email).toLowerCase();
-  const permissionRole = cleanString(input.permissionRole) || 'legislator';
   const committeeIds = Array.isArray(input.committeeIds)
     ? [...new Set(input.committeeIds.map(toPositiveInteger))].filter((id): id is number =>
         Boolean(id),
@@ -669,34 +689,7 @@ function normalizeUserInput(input: UserInput): NormalizedUserInput {
     throw createError({ statusCode: 400, statusMessage: 'Bad Request', message: '姓名為必填欄位' });
   }
 
-  if (!email) {
-    throw createError({
-      statusCode: 400,
-      statusMessage: 'Bad Request',
-      message: 'Email 為必填欄位',
-    });
-  }
-
-  if (!isPermissionRole(permissionRole)) {
-    throw createError({ statusCode: 400, statusMessage: 'Bad Request', message: '權限角色不正確' });
-  }
-
-  const agencyId = permissionRole === 'agency' ? toPositiveInteger(input.agencyId) : null;
-  if (permissionRole === 'agency' && !agencyId) {
-    throw createError({
-      statusCode: 400,
-      statusMessage: 'Bad Request',
-      message: '機關帳號須選擇所屬機關',
-    });
-  }
-
-  return {
-    name,
-    email,
-    permissionRole,
-    committeeIds: permissionRole === 'legislator' ? committeeIds : [],
-    agencyId,
-  };
+  return { name, email: normalizeEmailInput(input.email), committeeIds };
 }
 
 export function createProposalRepository(db: D1Database) {
@@ -712,22 +705,6 @@ export function createProposalRepository(db: D1Database) {
         statusCode: 400,
         statusMessage: 'Bad Request',
         message: '找不到指定委員會',
-      });
-    }
-  };
-
-  const validateAgencyIds = async (agencyIds: number[]) => {
-    if (!agencyIds.length) return;
-    const placeholders = agencyIds.map(() => '?').join(', ');
-    const { results = [] } = await db
-      .prepare(`SELECT id FROM agencies WHERE id IN (${placeholders})`)
-      .bind(...agencyIds)
-      .all<{ id: number }>();
-    if (results.length !== agencyIds.length) {
-      throw createError({
-        statusCode: 400,
-        statusMessage: 'Bad Request',
-        message: '找不到指定機關',
       });
     }
   };
@@ -822,7 +799,20 @@ export function createProposalRepository(db: D1Database) {
     return results.map(rowToCommittee);
   };
 
-  const createAgency = async (input: { name?: unknown }) => {
+  const getAgency = async (id: number) => {
+    const row = await db
+      .prepare(`${AGENCY_SELECT} WHERE agencies.id = ?`)
+      .bind(id)
+      .first<AgencyRow>();
+
+    if (!row) {
+      throw createError({ statusCode: 404, statusMessage: 'Not Found', message: '找不到指定機關' });
+    }
+
+    return rowToAgency(row);
+  };
+
+  const normalizeAgencyInput = (input: { name?: unknown; email?: unknown }) => {
     const name = cleanString(input.name);
 
     if (!name) {
@@ -833,16 +823,41 @@ export function createProposalRepository(db: D1Database) {
       });
     }
 
-    const row = await db
-      .prepare(
-        `INSERT INTO agencies (name)
-         VALUES (?)
-         RETURNING id, name, created_at, updated_at`,
-      )
-      .bind(name)
-      .first<AgencyRow>();
+    return { name, email: normalizeEmailInput(input.email) };
+  };
 
-    if (!row) {
+  const assertEmailFree = async (email: string, exceptUserId: number | null) => {
+    const taken = await db
+      .prepare('SELECT 1 FROM users WHERE email = ? AND id IS NOT ? LIMIT 1')
+      .bind(email, exceptUserId)
+      .first();
+
+    if (taken) {
+      throw createError({
+        statusCode: 409,
+        statusMessage: 'Conflict',
+        message: `Email 已被使用：${email}`,
+      });
+    }
+  };
+
+  // An agency and its account are created together; the welcome letter goes to the agency email.
+  const createAgency = async (input: { name?: unknown; email?: unknown }) => {
+    const agency = normalizeAgencyInput(input);
+    await assertEmailFree(agency.email, null);
+
+    const [inserted] = await db.batch<{ results?: { id: number }[] }>([
+      db.prepare('INSERT INTO agencies (name) VALUES (?) RETURNING id').bind(agency.name),
+      db
+        .prepare(
+          `INSERT INTO users (name, email, permission_role, agency_id)
+           SELECT name, ?, 'agency', id FROM agencies WHERE name = ?`,
+        )
+        .bind(agency.email, agency.name),
+    ]);
+    const id = inserted?.results?.[0]?.id;
+
+    if (!id) {
       throw createError({
         statusCode: 500,
         statusMessage: 'Internal Server Error',
@@ -850,70 +865,70 @@ export function createProposalRepository(db: D1Database) {
       });
     }
 
-    return rowToAgency(row);
+    return getAgency(id);
   };
 
-  const updateAgency = async (id: number, input: { name?: unknown }) => {
-    const name = cleanString(input.name);
+  const updateAgency = async (id: number, input: { name?: unknown; email?: unknown }) => {
+    const agency = normalizeAgencyInput(input);
+    const existing = await getAgency(id);
+    await assertEmailFree(agency.email, existing.accountId);
 
-    if (!name) {
-      throw createError({
-        statusCode: 400,
-        statusMessage: 'Bad Request',
-        message: '機關名稱為必填欄位',
-      });
-    }
+    // The account keeps the agency's name, and is created here if it was ever missing.
+    await db.batch([
+      db
+        .prepare('UPDATE agencies SET name = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
+        .bind(agency.name, id),
+      db
+        .prepare(
+          `INSERT INTO users (name, email, permission_role, agency_id)
+           VALUES (?, ?, 'agency', ?)
+           ON CONFLICT (agency_id) WHERE agency_id IS NOT NULL DO UPDATE SET
+             name = excluded.name,
+             email = excluded.email,
+             updated_at = CURRENT_TIMESTAMP`,
+        )
+        .bind(agency.name, agency.email, id),
+    ]);
 
-    const row = await db
-      .prepare(
-        `UPDATE agencies
-         SET name = ?,
-             updated_at = CURRENT_TIMESTAMP
-         WHERE id = ?
-         RETURNING id, name, created_at, updated_at`,
-      )
-      .bind(name, id)
-      .first<AgencyRow>();
-
-    if (!row) {
-      throw createError({
-        statusCode: 404,
-        statusMessage: 'Not Found',
-        message: '找不到指定機關',
-      });
-    }
-
-    return rowToAgency(row);
+    return getAgency(id);
   };
 
   const deleteAgency = async (id: number) => {
-    const references = await db
-      .prepare(
-        `SELECT
-           (SELECT COUNT(*) FROM users WHERE agency_id = ?) AS user_count,
-           (SELECT COUNT(*) FROM proposals WHERE agency_id = ?) AS proposal_count`,
-      )
-      .bind(id, id)
-      .first<{ user_count: number; proposal_count: number }>();
+    const agency = await getAgency(id);
 
-    if ((references?.user_count ?? 0) > 0 || (references?.proposal_count ?? 0) > 0) {
+    if (agency.isSecretariat) {
       throw createError({
         statusCode: 409,
         statusMessage: 'Conflict',
-        message: '機關仍有帳號或議案，無法刪除',
+        message: '秘書處負責管理系統，無法刪除',
       });
     }
 
-    return deleteById('agencies', id, '找不到指定機關');
+    const references = await db
+      .prepare('SELECT COUNT(*) AS proposal_count FROM proposals WHERE agency_id = ?')
+      .bind(id)
+      .first<{ proposal_count: number }>();
+
+    if ((references?.proposal_count ?? 0) > 0) {
+      throw createError({
+        statusCode: 409,
+        statusMessage: 'Conflict',
+        message: '機關仍有議案，無法刪除',
+      });
+    }
+
+    // Its account goes with it; the proposal check above keeps proposer_id from blocking this.
+    await db.batch([
+      db.prepare('DELETE FROM users WHERE agency_id = ?').bind(id),
+      db.prepare('DELETE FROM agencies WHERE id = ?').bind(id),
+    ]);
+
+    return { success: true };
   };
 
   const getAgencies = async () => {
     const { results = [] } = await db
-      .prepare(
-        `SELECT id, name, created_at, updated_at
-         FROM agencies
-         ORDER BY name ASC`,
-      )
+      .prepare(`${AGENCY_SELECT} ORDER BY is_secretariat DESC, agencies.name ASC`)
       .all<AgencyRow>();
 
     return results.map(rowToAgency);
@@ -1002,11 +1017,9 @@ export function createProposalRepository(db: D1Database) {
   const createUser = async (input: UserInput) => {
     const user = normalizeUserInput(input);
     await validateCommitteeIds(user.committeeIds);
-    await validateAgencyIds(user.agencyId ? [user.agencyId] : []);
+    await assertEmailFree(user.email, null);
     await db.batch([
-      db
-        .prepare('INSERT INTO users (name, email, permission_role, agency_id) VALUES (?, ?, ?, ?)')
-        .bind(user.name, user.email, user.permissionRole, user.agencyId),
+      db.prepare('INSERT INTO users (name, email) VALUES (?, ?)').bind(user.name, user.email),
       ...user.committeeIds.map((committeeId) =>
         db
           .prepare(
@@ -1042,9 +1055,6 @@ export function createProposalRepository(db: D1Database) {
 
     const normalizedUsers = inputs.map(normalizeUserInput);
     await validateCommitteeIds([...new Set(normalizedUsers.flatMap((user) => user.committeeIds))]);
-    await validateAgencyIds([
-      ...new Set(normalizedUsers.flatMap((user) => (user.agencyId ? [user.agencyId] : []))),
-    ]);
     const inputEmailSet = new Set<string>();
     const duplicateInputEmails = new Set<string>();
 
@@ -1079,11 +1089,7 @@ export function createProposalRepository(db: D1Database) {
 
     await db.batch(
       normalizedUsers.flatMap((user) => [
-        db
-          .prepare(
-            'INSERT INTO users (name, email, permission_role, agency_id) VALUES (?, ?, ?, ?)',
-          )
-          .bind(user.name, user.email, user.permissionRole, user.agencyId),
+        db.prepare('INSERT INTO users (name, email) VALUES (?, ?)').bind(user.name, user.email),
         ...user.committeeIds.map((committeeId) =>
           db
             .prepare(
@@ -1113,23 +1119,24 @@ export function createProposalRepository(db: D1Database) {
   const updateUser = async (id: number, input: UserInput) => {
     const user = normalizeUserInput(input);
     await validateCommitteeIds(user.committeeIds);
-    await validateAgencyIds(user.agencyId ? [user.agencyId] : []);
-    const existing = await db.prepare('SELECT id FROM users WHERE id = ?').bind(id).first();
+    const existing = await db
+      .prepare("SELECT id FROM users WHERE id = ? AND permission_role = 'legislator'")
+      .bind(id)
+      .first();
     if (!existing) {
       throw createError({ statusCode: 404, statusMessage: 'Not Found', message: '找不到指定人員' });
     }
+    await assertEmailFree(user.email, id);
     await db.batch([
       db
         .prepare(
           `UPDATE users
          SET name = ?,
              email = ?,
-             permission_role = ?,
-             agency_id = ?,
              updated_at = CURRENT_TIMESTAMP
          WHERE id = ?`,
         )
-        .bind(user.name, user.email, user.permissionRole, user.agencyId, id),
+        .bind(user.name, user.email, id),
       db.prepare('DELETE FROM user_committees WHERE user_id = ?').bind(id),
       ...user.committeeIds.map((committeeId) =>
         db
@@ -1149,13 +1156,25 @@ export function createProposalRepository(db: D1Database) {
     return (await rowsToUsers(db, [row]))[0]!;
   };
 
-  const deleteUser = (id: number) => deleteById('users', id, '找不到指定人員');
+  const deleteUser = async (id: number) => {
+    const result = await db
+      .prepare("DELETE FROM users WHERE id = ? AND permission_role = 'legislator'")
+      .bind(id)
+      .run<{ meta?: { changes?: number } }>();
+
+    if (result?.meta?.changes === 0) {
+      throw createError({ statusCode: 404, statusMessage: 'Not Found', message: '找不到指定人員' });
+    }
+
+    return { success: true };
+  };
 
   const getUsers = async () => {
     const { results = [] } = await db
       .prepare(
         `SELECT ${USER_COLUMNS}
          FROM users
+         WHERE permission_role = 'legislator'
          ORDER BY name ASC`,
       )
       .all<UserRow>();
@@ -1679,25 +1698,6 @@ export function createProposalRepository(db: D1Database) {
     return proposals[0];
   };
 
-  // Who submitted an agency proposal is kept out of the public proposal.
-  const getProposalSubmitterName = async (id: number) => {
-    const row = await db
-      .prepare(
-        `SELECT users.name
-         FROM proposals
-         INNER JOIN users ON users.id = proposals.proposer_id
-         WHERE proposals.id = ?`,
-      )
-      .bind(id)
-      .first<{ name: string }>();
-
-    if (!row) {
-      throw createError({ statusCode: 404, statusMessage: 'Not Found', message: '找不到指定議案' });
-    }
-
-    return row.name;
-  };
-
   const saveBill = async (input: ProposalInput) => {
     const proposal = normalizeProposalInput(input);
 
@@ -1750,9 +1750,9 @@ export function createProposalRepository(db: D1Database) {
       });
     }
 
-    // An agency user always proposes for their agency; nobody else can propose as one.
-    const agencyId = proposer.permission_role === 'agency' ? proposer.agency_id : null;
-    if (proposer.permission_role === 'agency' && !agencyId) {
+    // An agency account, the secretariat's included, always proposes in its agency's name.
+    const agencyId = proposer.permission_role === 'legislator' ? null : proposer.agency_id;
+    if (proposer.permission_role !== 'legislator' && !agencyId) {
       throw createError({
         statusCode: 400,
         statusMessage: 'Bad Request',
@@ -2151,7 +2151,6 @@ export function createProposalRepository(db: D1Database) {
     getSignableBills,
     getBillsByMeeting,
     getBillById,
-    getProposalSubmitterName,
     saveBill,
     updateBill,
     deleteBill,

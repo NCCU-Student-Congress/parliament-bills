@@ -40,9 +40,7 @@ export default defineEventHandler(async (event) => {
   const body = await readBody(event);
   const users = parseBulkUsers(body?.entries).map((user) => ({
     ...user,
-    permissionRole: body?.permissionRole,
     committeeIds: body?.committeeIds,
-    agencyId: body?.agencyId,
   }));
   const billService = useBillService(event);
   const createdUsers = await billService.createUsers(users);

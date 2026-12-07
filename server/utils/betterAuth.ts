@@ -39,30 +39,37 @@ async function verifyTurnstileForAuth(event: H3Event, token: string | null, acti
   }
 }
 
+const SECRETARIAT_NAME = '秘書處';
+
+// Signs in as the secretariat's account, creating the secretariat with the bypass email if the
+// local database has none yet.
 async function upsertBypassAdmin(event: H3Event) {
   const db = useD1Database(event);
-  const email = normalizeEmail(getEnv(event, 'AUTH_BYPASS_ADMIN_EMAIL')) || BYPASS_ADMIN_EMAIL;
+  const findAdmin = () =>
+    db
+      .prepare("SELECT id FROM users WHERE permission_role = 'secretariat_admin' LIMIT 1")
+      .first<{ id: number }>();
 
+  const existing = await findAdmin();
+  if (existing) return existing.id;
+
+  const email = normalizeEmail(getEnv(event, 'AUTH_BYPASS_ADMIN_EMAIL')) || BYPASS_ADMIN_EMAIL;
   await db.batch([
     db
+      .prepare('INSERT INTO agencies (name) VALUES (?) ON CONFLICT (name) DO NOTHING')
+      .bind(SECRETARIAT_NAME),
+    db
       .prepare(
-        `INSERT INTO users (name, email, permission_role)
-         VALUES (?, ?, 'secretariat_admin')
-         ON CONFLICT(email) DO UPDATE SET
+        `INSERT INTO users (name, email, permission_role, agency_id)
+         SELECT name, ?, 'secretariat_admin', id FROM agencies WHERE name = ?
+         ON CONFLICT (agency_id) WHERE agency_id IS NOT NULL DO UPDATE SET
            permission_role = 'secretariat_admin',
-           agency_id = NULL,
            updated_at = CURRENT_TIMESTAMP`,
       )
-      .bind('開發管理員', email),
-    db
-      .prepare('DELETE FROM user_committees WHERE user_id = (SELECT id FROM users WHERE email = ?)')
-      .bind(email),
+      .bind(email, SECRETARIAT_NAME),
   ]);
 
-  const user = await db
-    .prepare('SELECT id FROM users WHERE email = ? LIMIT 1')
-    .bind(email)
-    .first<{ id: number }>();
+  const user = await findAdmin();
   if (!user)
     throw APIError.from('INTERNAL_SERVER_ERROR', {
       message: '開發管理員建立失敗',

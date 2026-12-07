@@ -20,7 +20,7 @@
     </div>
 
     <AgencyProposalForm
-      v-if="proposer?.role === 'agency'"
+      v-if="proposer?.agencyId"
       :committees="committees"
       :sessions="sessions"
       :agency-name="proposer.agencyName ?? ''"
@@ -260,8 +260,7 @@
   const proposer = computed(() => sessionCheck.value?.session);
   const proposerLabel = computed(() => {
     if (!proposer.value?.name) return '載入中...';
-    const role = proposer.value.role === 'secretariat_admin' ? '秘書處' : '議員';
-    return `${proposer.value.name}（${role}）`;
+    return `${proposer.value.name}（議員）`;
   });
 
   if (sessions.value.some((session) => session.id === getCurrentTerm())) {

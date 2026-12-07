@@ -28,13 +28,15 @@ interface WelcomeRecipient {
 }
 
 function describeRole(recipient: WelcomeRecipient) {
-  if (recipient.role === 'agency') {
-    return `您可以以「${recipient.agencyName ?? '所屬機關'}」的名義提出議案。`;
+  if (recipient.role === 'legislator') {
+    return '您可以在系統中提出議案，並連署其他議員的提案。';
   }
+  const agencyName = recipient.agencyName ?? '所屬機關';
+  const shared = '此為機關共用帳號，請妥善保管密碼。';
   if (recipient.role === 'secretariat_admin') {
-    return '您可以管理會期、委員會、會議議程與人員資料。';
+    return `您可以以「${agencyName}」的名義提出議案，並管理會期、委員會、會議議程、人員與機關資料。${shared}`;
   }
-  return '您可以在系統中提出議案，並連署其他議員的提案。';
+  return `您可以以「${agencyName}」的名義提出議案。${shared}`;
 }
 
 function buildButton(url: string, label: string) {

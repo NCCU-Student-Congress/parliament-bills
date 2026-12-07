@@ -1,5 +1,3 @@
-import type { PermissionRole } from './auth';
-
 export const proposalTypes = ['discussion', 'report', 'election'] as const;
 export type ProposalType = (typeof proposalTypes)[number];
 
@@ -20,21 +18,25 @@ export interface Committee {
   updatedAt?: string;
 }
 
+// An agency signs in with one shared account, created and edited together with the agency.
 export interface Agency {
   id: number;
   name: string;
+  accountId: number | null;
+  email: string | null;
+  // The secretariat is the agency whose account administers the site.
+  isSecretariat: boolean;
+  hasPassword: boolean;
   createdAt?: string;
   updatedAt?: string;
 }
 
+// A personal account, which is always a legislator.
 export interface User {
   id: number;
   name: string;
   email: string;
-  permissionRole: PermissionRole;
   committeeIds: number[];
-  // Set exactly for agency users.
-  agencyId: number | null;
   hasPassword: boolean;
   createdAt?: string;
   updatedAt?: string;

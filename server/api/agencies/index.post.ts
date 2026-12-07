@@ -4,7 +4,9 @@ export default defineEventHandler(async (event) => {
   const body = await readBody(event);
   const billService = useBillService(event);
   const agency = await billService.createAgency(body);
+  // The agency stays even if the mail fails; the admin page can resend the welcome email.
+  const failedEmails = agency.accountId ? await sendWelcomeEmails(event, [agency.accountId]) : [];
 
   setResponseStatus(event, 201);
-  return agency;
+  return { ...agency, welcomeEmailFailed: failedEmails.length > 0 };
 });

@@ -79,12 +79,25 @@ It creates:
 
 People sign in with their email and password through Better Auth, mounted at `/api/auth/*` by
 `server/api/auth/[...all].ts` and configured in `server/utils/betterAuth.ts`. Sign-up is disabled:
-only the secretariat creates people. Adding a person, alone or in bulk, emails them a welcome
-letter with a set-password link valid for 7 days. People without a password, including everyone
-added before password login, use "忘記密碼" on `/login`, which emails a link valid for one hour.
-Both links open `/login/set-password` and can be used once; setting a password signs out the
-person's other sessions and retires their other links. The admin page shows who has set a password
+only the secretariat creates accounts. Personal accounts are legislators; each agency, the
+secretariat included, has one shared account at the group email the secretariat assigns. Adding a
+legislator, alone or in bulk, or an agency emails the account a welcome letter with a set-password
+link valid for 7 days. People without a password, including everyone added before password login,
+use "忘記密碼" on `/login`, which emails a link valid for one hour. Both links open
+`/login/set-password` and can be used once; setting a password signs out the account's other
+sessions and retires their other links. The admin page shows which accounts have set a password
 and can resend the welcome letter.
+
+A fresh production database has no secretariat yet. Create it once with its group email, then use
+"忘記密碼" on `/login` with that email to set its password:
+
+```sh
+wrangler d1 execute DB --remote --command "
+  INSERT INTO agencies (name) VALUES ('秘書處');
+  INSERT INTO users (name, email, permission_role, agency_id)
+  SELECT name, 'secretariat@example.org', 'secretariat_admin', id
+  FROM agencies WHERE name = '秘書處';"
+```
 
 Passwords need 8 to 128 characters and are hashed with PBKDF2-SHA256 (100,000 iterations).
 Ten wrong passwords in a row lock the account for 15 minutes. Sign-in and reset requests need a
@@ -99,8 +112,9 @@ AUTH_BYPASS=true
 AUTH_BYPASS_ADMIN_EMAIL=test@test.test
 ```
 
-With the bypass on, entering `admin` as the email on `/login` signs in as a local
-`secretariat_admin` for `AUTH_BYPASS_ADMIN_EMAIL` without a password or Turnstile, and every
+With the bypass on, entering `admin` as the email on `/login` signs in as the local secretariat's
+account without a password or Turnstile. If the database has no secretariat yet, it creates the
+`秘書處` agency with an account at `AUTH_BYPASS_ADMIN_EMAIL`, and every
 welcome or reset email is printed to the server terminal instead of being sent. The bypass only
 works when the request host is `localhost`, `127.0.0.1`, or `[::1]`. Keep `AUTH_BYPASS=false`
 outside local development anyway. To try a real password sign-in locally, also set Cloudflare's
@@ -122,10 +136,14 @@ Reference data:
 - `POST /api/committees`
 - `PUT /api/committees/:id`
 - `DELETE /api/committees/:id`
-- `GET /api/users`
+- `GET /api/agencies`
+- `POST /api/agencies` (also creates the agency's account and sends it a welcome letter)
+- `PUT /api/agencies/:id` (name and group email)
+- `DELETE /api/agencies/:id`
+- `GET /api/users` (personal legislator accounts only)
 - `POST /api/users`
 - `POST /api/users/bulk`
-- `POST /api/users/:id/welcome` (resends the welcome letter)
+- `POST /api/users/:id/welcome` (resends the welcome letter; also takes an agency's `accountId`)
 - `PUT /api/users/:id`
 - `DELETE /api/users/:id`
 - `GET /api/sessions`
