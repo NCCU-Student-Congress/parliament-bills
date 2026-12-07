@@ -27,6 +27,8 @@ export interface Agency {
   // The secretariat is the agency whose account administers the site.
   isSecretariat: boolean;
   hasPassword: boolean;
+  // Set while its account is archived: it cannot sign in, but its proposals stay.
+  archivedAt: string | null;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -38,6 +40,8 @@ export interface User {
   email: string;
   committeeIds: number[];
   hasPassword: boolean;
+  // Set while archived: the person cannot sign in, but their proposals and signatures stay.
+  archivedAt: string | null;
   createdAt?: string;
   updatedAt?: string;
 }

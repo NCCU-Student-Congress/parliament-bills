@@ -234,6 +234,12 @@ function createAuth(event: H3Event) {
       // Mail failures are logged by sendEmails; the response stays the same either way so it
       // never shows which addresses have an account.
       sendResetPassword: async ({ user, token }) => {
+        const account = await db
+          .prepare('SELECT archived_at FROM users WHERE id = ?')
+          .bind(Number(user.id))
+          .first<{ archived_at: string | null }>();
+        if (account?.archived_at) return;
+
         await sendEmails(event, [
           buildPasswordResetEmail({
             to: user.email,
@@ -263,10 +269,18 @@ function createAuth(event: H3Event) {
 
         if (ctx.path === '/sign-in/email') {
           const user = await db
-            .prepare('SELECT login_locked_until FROM users WHERE email = ? LIMIT 1')
+            .prepare('SELECT login_locked_until, archived_at FROM users WHERE email = ? LIMIT 1')
             .bind(normalizeEmail(ctx.body?.email))
-            .first<{ login_locked_until: string | null }>();
+            .first<{ login_locked_until: string | null; archived_at: string | null }>();
           const lockedUntil = Date.parse(user?.login_locked_until ?? '');
+
+          // An archived account answers like a wrong password, so it reveals nothing.
+          if (user?.archived_at) {
+            throw APIError.from('UNAUTHORIZED', {
+              message: 'Invalid email or password',
+              code: 'INVALID_EMAIL_OR_PASSWORD',
+            });
+          }
 
           if (lockedUntil > Date.now()) {
             throw APIError.from('TOO_MANY_REQUESTS', {

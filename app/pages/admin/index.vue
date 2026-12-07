@@ -279,7 +279,7 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="agency in agencies" :key="agency.id" class="data-row">
+              <tr v-for="agency in activeAgencies" :key="agency.id" class="data-row">
                 <td data-label="名稱">
                   {{ agency.name }}<span v-if="agency.isSecretariat">（系統管理）</span>
                 </td>
@@ -314,13 +314,13 @@
                     </button>
                     <button
                       v-if="!agency.isSecretariat"
-                      class="icon-action danger"
+                      class="icon-action"
                       type="button"
-                      :aria-label="`刪除機關 ${agency.name}`"
-                      :title="`刪除機關 ${agency.name}`"
-                      @click="deleteResource('agencies', agency.id, '機關')"
+                      :aria-label="`封存機關 ${agency.name}`"
+                      :title="`封存機關 ${agency.name}`"
+                      @click="setArchived('agencies', agency.id, agency.name, true)"
                     >
-                      <TrashIcon class="h-5 w-5" aria-hidden="true" />
+                      <ArchiveBoxArrowDownIcon class="h-5 w-5" aria-hidden="true" />
                     </button>
                   </div>
                 </td>
@@ -328,8 +328,61 @@
               <tr v-if="agenciesLoading">
                 <td colspan="4" class="loading-cell"><LoadingSpinner /></td>
               </tr>
-              <tr v-else-if="agencies.length === 0">
+              <tr v-else-if="activeAgencies.length === 0">
                 <td colspan="4" class="empty-cell">尚無機關</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="admin-section xl:col-span-2">
+        <div class="section-head">
+          <h2 class="section-title">已封存機關</h2>
+        </div>
+        <p class="section-note">
+          封存的機關無法登入，但已提出的議案保留原名。沒有議案紀錄的機關才能永久刪除。
+        </p>
+        <div class="table-wrap" role="region" aria-label="已封存機關" tabindex="0">
+          <table class="admin-table admin-table-wide">
+            <thead>
+              <tr>
+                <th>名稱</th>
+                <th>團體 Email</th>
+                <th>封存日期</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="agency in archivedAgencies" :key="agency.id" class="data-row">
+                <td data-label="名稱">{{ agency.name }}</td>
+                <td data-label="團體 Email">{{ agency.email ?? '未設定' }}</td>
+                <td data-label="封存日期">{{ formatDate(fromSqlTimestamp(agency.archivedAt)) }}</td>
+                <td data-label="操作">
+                  <div class="row-actions">
+                    <button
+                      class="icon-action"
+                      type="button"
+                      :aria-label="`還原機關 ${agency.name}`"
+                      :title="`還原機關 ${agency.name}`"
+                      @click="setArchived('agencies', agency.id, agency.name, false)"
+                    >
+                      <ArrowUturnLeftIcon class="h-5 w-5" aria-hidden="true" />
+                    </button>
+                    <button
+                      class="icon-action danger"
+                      type="button"
+                      :aria-label="`永久刪除機關 ${agency.name}`"
+                      :title="`永久刪除機關 ${agency.name}`"
+                      @click="deletePermanently('agencies', agency.id, agency.name, '機關')"
+                    >
+                      <TrashIcon class="h-5 w-5" aria-hidden="true" />
+                    </button>
+                  </div>
+                </td>
+              </tr>
+              <tr v-if="!agenciesLoading && archivedAgencies.length === 0">
+                <td colspan="4" class="empty-cell">尚無封存機關</td>
               </tr>
             </tbody>
           </table>
@@ -437,7 +490,7 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="user in users" :key="user.id" class="data-row">
+              <tr v-for="user in activeUsers" :key="user.id" class="data-row">
                 <td data-label="姓名">{{ user.name }}</td>
                 <td data-label="Email">{{ user.email }}</td>
                 <td data-label="委員會">{{ getCommitteeNames(user.committeeIds) }}</td>
@@ -463,13 +516,13 @@
                       <PencilIcon class="h-5 w-5" aria-hidden="true" />
                     </button>
                     <button
-                      class="icon-action danger"
+                      class="icon-action"
                       type="button"
-                      :aria-label="`刪除議員 ${user.name}`"
-                      :title="`刪除議員 ${user.name}`"
-                      @click="deleteResource('users', user.id, '議員')"
+                      :aria-label="`封存議員 ${user.name}`"
+                      :title="`封存議員 ${user.name}`"
+                      @click="setArchived('users', user.id, user.name, true)"
                     >
-                      <TrashIcon class="h-5 w-5" aria-hidden="true" />
+                      <ArchiveBoxArrowDownIcon class="h-5 w-5" aria-hidden="true" />
                     </button>
                   </div>
                 </td>
@@ -477,8 +530,61 @@
               <tr v-if="usersLoading">
                 <td colspan="5" class="loading-cell"><LoadingSpinner /></td>
               </tr>
-              <tr v-else-if="users.length === 0">
+              <tr v-else-if="activeUsers.length === 0">
                 <td colspan="5" class="empty-cell">尚無議員</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="admin-section">
+        <div class="section-head">
+          <h2 class="section-title">已封存議員</h2>
+        </div>
+        <p class="section-note">
+          封存的議員無法登入，但提案與連署保留原名。沒有提案或連署紀錄的議員才能永久刪除。
+        </p>
+        <div class="table-wrap" role="region" aria-label="已封存議員" tabindex="0">
+          <table class="admin-table admin-table-wide">
+            <thead>
+              <tr>
+                <th>姓名</th>
+                <th>Email</th>
+                <th>封存日期</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="user in archivedUsers" :key="user.id" class="data-row">
+                <td data-label="姓名">{{ user.name }}</td>
+                <td data-label="Email">{{ user.email }}</td>
+                <td data-label="封存日期">{{ formatDate(fromSqlTimestamp(user.archivedAt)) }}</td>
+                <td data-label="操作">
+                  <div class="row-actions">
+                    <button
+                      class="icon-action"
+                      type="button"
+                      :aria-label="`還原議員 ${user.name}`"
+                      :title="`還原議員 ${user.name}`"
+                      @click="setArchived('users', user.id, user.name, false)"
+                    >
+                      <ArrowUturnLeftIcon class="h-5 w-5" aria-hidden="true" />
+                    </button>
+                    <button
+                      class="icon-action danger"
+                      type="button"
+                      :aria-label="`永久刪除議員 ${user.name}`"
+                      :title="`永久刪除議員 ${user.name}`"
+                      @click="deletePermanently('users', user.id, user.name, '議員')"
+                    >
+                      <TrashIcon class="h-5 w-5" aria-hidden="true" />
+                    </button>
+                  </div>
+                </td>
+              </tr>
+              <tr v-if="!usersLoading && archivedUsers.length === 0">
+                <td colspan="4" class="empty-cell">尚無封存議員</td>
               </tr>
             </tbody>
           </table>
@@ -796,7 +902,13 @@
 </template>
 
 <script setup lang="ts">
-  import { EnvelopeIcon, PencilIcon, TrashIcon } from '@heroicons/vue/24/outline';
+  import {
+    ArchiveBoxArrowDownIcon,
+    ArrowUturnLeftIcon,
+    EnvelopeIcon,
+    PencilIcon,
+    TrashIcon,
+  } from '@heroicons/vue/24/outline';
   import { vAutoResize } from '~/utils/autoResizeTextarea';
   import { computed, reactive, ref, watch, type Ref } from 'vue';
   import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router';
@@ -966,7 +1078,11 @@
   const sessions = computed(() => sessionsData.value ?? []);
   const committees = computed(() => committeesData.value ?? []);
   const agencies = computed(() => agenciesData.value ?? []);
+  const activeAgencies = computed(() => agencies.value.filter((agency) => !agency.archivedAt));
+  const archivedAgencies = computed(() => agencies.value.filter((agency) => agency.archivedAt));
   const users = computed(() => usersData.value ?? []);
+  const activeUsers = computed(() => users.value.filter((user) => !user.archivedAt));
+  const archivedUsers = computed(() => users.value.filter((user) => user.archivedAt));
   const meetings = computed(() => meetingsData.value ?? []);
   const bills = computed(() => billsData.value ?? []);
   const sortedBills = computed(() =>
@@ -1277,6 +1393,48 @@
     clearEditingState(type, id);
     notice.value = `已刪除${label}`;
     await refreshAll();
+  }
+
+  async function setArchived(
+    type: 'users' | 'agencies',
+    id: number,
+    name: string,
+    archived: boolean,
+  ) {
+    const label = type === 'users' ? '議員' : '機關';
+    const prompt = archived
+      ? `確定要封存${label}「${name}」嗎？封存後無法登入，但提案與連署紀錄會保留。`
+      : `確定要還原${label}「${name}」嗎？還原後可再次登入。`;
+    if (typeof window !== 'undefined' && !window.confirm(prompt)) return;
+
+    const action = archived ? 'archive' : 'restore';
+    const result = await requestJson<unknown>(`/api/${type}/${id}/${action}`, 'POST', {});
+    if (!result) return;
+
+    if (archived) clearEditingState(type, id);
+    notice.value = `已${archived ? '封存' : '還原'}${label}「${name}」`;
+    await refreshAll();
+  }
+
+  async function deletePermanently(
+    type: 'users' | 'agencies',
+    id: number,
+    name: string,
+    label: string,
+  ) {
+    const prompt = `確定要永久刪除${label}「${name}」嗎？此操作無法復原。`;
+    if (typeof window !== 'undefined' && !window.confirm(prompt)) return;
+
+    const result = await requestJson<{ success: boolean }>(`/api/${type}/${id}`, 'DELETE');
+    if (!result) return;
+
+    notice.value = `已永久刪除${label}「${name}」`;
+    await refreshAll();
+  }
+
+  // SQLite's CURRENT_TIMESTAMP is UTC without a zone marker, which browsers read inconsistently.
+  function fromSqlTimestamp(value: string | null) {
+    return value ? `${value.replace(' ', 'T')}Z` : null;
   }
 
   function clearEditingState(type: ResourceType, id: number) {
@@ -1616,6 +1774,13 @@
     font-weight: 900;
   }
 
+  .section-note {
+    margin-bottom: 1rem;
+    color: #5a5a70;
+    font-size: 0.875rem;
+    font-weight: 650;
+  }
+
   .edit-dialog {
     inline-size: min(48rem, 100% - 2rem);
     max-block-size: calc(100dvb - 2rem);
@@ -1862,7 +2027,8 @@
       text-align: center;
     }
 
-    .admin-tab:last-child {
+    /* Only a last tab left alone on its row spans it. */
+    .admin-tab:last-child:nth-child(odd) {
       grid-column: 1 / -1;
     }
 

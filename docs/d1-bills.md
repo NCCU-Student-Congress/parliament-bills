@@ -139,13 +139,15 @@ Reference data:
 - `GET /api/agencies`
 - `POST /api/agencies` (also creates the agency's account and sends it a welcome letter)
 - `PUT /api/agencies/:id` (name and group email)
-- `DELETE /api/agencies/:id`
+- `POST /api/agencies/:id/archive`, `POST /api/agencies/:id/restore`
+- `DELETE /api/agencies/:id` (archived agencies without proposals only)
 - `GET /api/users` (personal legislator accounts only)
 - `POST /api/users`
 - `POST /api/users/bulk`
 - `POST /api/users/:id/welcome` (resends the welcome letter; also takes an agency's `accountId`)
 - `PUT /api/users/:id`
-- `DELETE /api/users/:id`
+- `POST /api/users/:id/archive`, `POST /api/users/:id/restore`
+- `DELETE /api/users/:id` (archived legislators without proposals or signatures only)
 - `GET /api/sessions`
 - `POST /api/sessions`
 - `GET /api/meetings`

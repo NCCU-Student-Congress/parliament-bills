@@ -1,0 +1,12 @@
+export default defineEventHandler(async (event) => {
+  await requireRole(event, ['secretariat_admin']);
+
+  const id = parseInt(getRouterParam(event, 'id') || '0', 10);
+
+  if (!id || isNaN(id)) {
+    throw createError({ statusCode: 400, statusMessage: 'Bad Request', message: '無效的機關索引' });
+  }
+
+  const billService = useBillService(event);
+  return billService.archiveAgency(id, false);
+});

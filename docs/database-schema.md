@@ -17,6 +17,13 @@ supported.
 - `agencies` stores agency names, such as the student association and the secretariat. An agency
   and its account are created, renamed and deleted together; the account's name follows the
   agency's. An agency with proposals, and the secretariat, cannot be deleted.
+- `users.archived_at` marks an archived account. Removing a legislator or agency archives it: it
+  cannot sign in, request a reset link or receive a welcome letter, and its open sessions are
+  deleted, but everything it proposed or signed stays. Only an archived account with no proposals
+  or signatures can be deleted for good. Referenced accounts are never deleted because
+  `proposals.proposer_id` (RESTRICT) and `proposal_cosponsors.user_id` (CASCADE, which would erase
+  signatures) cannot be changed without rebuilding `proposals`, whose drop would cascade into every
+  child table. The secretariat cannot be archived.
 - `user_committees` links users and committees with a composite primary key. Membership is currently
   used by the admin UI, not for authorization. Deleting a committee or user removes its memberships.
 - `users` also carries the Better Auth user columns (`email_verified`, `image`) and the password
@@ -37,7 +44,9 @@ supported.
 - `proposals` belongs to a session, optionally to a committee, and has one proposer. The type is
   `discussion`, `report`, or `election`. There is no draft state. `agency_id` records the agency
   of a proposal submitted by an agency account, the secretariat's included; such a proposal shows
-  the agency as its proposer and cannot be cosigned.
+  the agency as its proposer and cannot be cosigned. `proposer_name` freezes the name shown when
+  the proposal was submitted (the agency's name for an agency proposal), so later renames and
+  archiving do not change it.
 - `proposal_meetings` links a proposal to zero or more meetings. The application requires matching
   session and committee on both sides. A meeting with assigned proposals must be unscheduled before
   deletion.
@@ -48,7 +57,8 @@ supported.
   its proposal, or is about to be removed.
 - `proposal_cosponsors` stores one completed signature per proposal and user. `signed_at` records
   self-service signatures and may be null for historical signatures with no known date. Users sign
-  themselves; there is no invitation or pending state.
+  themselves; there is no invitation or pending state. `cosponsor_name` freezes the signer's name at signing,
+  and an archived legislator cannot sign.
 
 ## Agenda and minutes
 

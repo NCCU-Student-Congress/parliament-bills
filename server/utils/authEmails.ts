@@ -141,7 +141,7 @@ export async function sendWelcomeEmails(event: H3Event, userIds: number[]) {
                 agencies.name AS agency_name
          FROM users
          LEFT JOIN agencies ON agencies.id = users.agency_id
-         WHERE users.id IN (${placeholders})`,
+         WHERE users.id IN (${placeholders}) AND users.archived_at IS NULL`,
       )
       .bind(...userIds)
       .all<{

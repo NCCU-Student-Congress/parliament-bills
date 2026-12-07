@@ -16,7 +16,8 @@ export function getEnv(event: H3Event, key: string) {
   return process.env[key] || '';
 }
 
-// Better Auth proves who is signed in; the users row decides what that person may do now.
+// Better Auth proves who is signed in; the users row decides what that person may do now. An
+// archived account has no session, so its open cookies stop working on the next request.
 export async function readCurrentSession(event: H3Event) {
   const authSession = await useAuth(event).api.getSession({ headers: event.headers });
   if (!authSession) return null;
@@ -28,7 +29,7 @@ export async function readCurrentSession(event: H3Event) {
               agencies.name AS agency_name
        FROM users
        LEFT JOIN agencies ON agencies.id = users.agency_id
-       WHERE users.id = ? LIMIT 1`,
+       WHERE users.id = ? AND users.archived_at IS NULL LIMIT 1`,
     )
     .bind(userId)
     .first<{

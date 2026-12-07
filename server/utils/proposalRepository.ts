@@ -34,6 +34,7 @@ interface CommitteeRow {
 interface AgencyRow extends CommitteeRow {
   account_id: number | null;
   email: string | null;
+  archived_at: string | null;
   is_secretariat: number;
   has_password: number;
 }
@@ -42,6 +43,7 @@ interface UserRow {
   id: number;
   name: string;
   email: string;
+  archived_at: string | null;
   created_at: string;
   updated_at: string;
   has_password: number;
@@ -55,11 +57,12 @@ const HAS_PASSWORD = `EXISTS (
       AND auth_accounts.password IS NOT NULL
   )`;
 
-const USER_COLUMNS = `id, name, email, created_at, updated_at, ${HAS_PASSWORD} AS has_password`;
+const USER_COLUMNS = `id, name, email, archived_at, created_at, updated_at,
+  ${HAS_PASSWORD} AS has_password`;
 
 // Every agency signs in with the one account whose agency_id points at it.
 const AGENCY_SELECT = `SELECT agencies.id, agencies.name, agencies.created_at, agencies.updated_at,
-    users.id AS account_id, users.email,
+    users.id AS account_id, users.email, users.archived_at,
     COALESCE(users.permission_role = 'secretariat_admin', 0) AS is_secretariat,
     COALESCE(${HAS_PASSWORD}, 0) AS has_password
   FROM agencies
@@ -169,7 +172,7 @@ const PROPOSAL_COLUMNS = `
   proposals.session,
   proposals.proposed_at,
   proposals.proposer_id,
-  COALESCE(agencies.name, proposers.name) AS proposer_name,
+  proposals.proposer_name,
   proposals.agency_id,
   proposals.subject,
   proposals.description,
@@ -314,6 +317,7 @@ function rowToAgency(row: AgencyRow): Agency {
     email: row.email,
     isSecretariat: Boolean(row.is_secretariat),
     hasPassword: Boolean(row.has_password),
+    archivedAt: row.archived_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -326,6 +330,7 @@ function rowToUser(row: UserRow, committeeIds: number[]): User {
     email: row.email,
     committeeIds,
     hasPassword: Boolean(row.has_password),
+    archivedAt: row.archived_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -583,10 +588,9 @@ function cosponsorsStatement(db: D1Database, ids: ProposalIdSource) {
       `SELECT
          proposal_cosponsors.proposal_id,
          proposal_cosponsors.user_id,
-         users.name AS user_name,
+         proposal_cosponsors.cosponsor_name AS user_name,
          proposal_cosponsors.signed_at
        FROM proposal_cosponsors
-       INNER JOIN users ON users.id = proposal_cosponsors.user_id
        WHERE proposal_cosponsors.proposal_id IN (${ids.sql})
        ORDER BY proposal_cosponsors.signed_at ASC, proposal_cosponsors.user_id ASC`,
     ),
@@ -828,18 +832,46 @@ export function createProposalRepository(db: D1Database) {
 
   const assertEmailFree = async (email: string, exceptUserId: number | null) => {
     const taken = await db
-      .prepare('SELECT 1 FROM users WHERE email = ? AND id IS NOT ? LIMIT 1')
+      .prepare('SELECT archived_at FROM users WHERE email = ? AND id IS NOT ? LIMIT 1')
       .bind(email, exceptUserId)
-      .first();
+      .first<{ archived_at: string | null }>();
 
     if (taken) {
       throw createError({
         statusCode: 409,
         statusMessage: 'Conflict',
-        message: `Email 已被使用：${email}`,
+        message: taken.archived_at
+          ? `Email 已被已封存的帳號使用，請到封存名單還原：${email}`
+          : `Email 已被使用：${email}`,
       });
     }
   };
+
+  // An account with proposals or signatures is only ever archived, never deleted.
+  const userHasRecords = async (userId: number) => {
+    const row = await db
+      .prepare(
+        `SELECT EXISTS (SELECT 1 FROM proposals WHERE proposer_id = ?)
+             OR EXISTS (SELECT 1 FROM proposal_cosponsors WHERE user_id = ?) AS has_records`,
+      )
+      .bind(userId, userId)
+      .first<{ has_records: number }>();
+    return Boolean(row?.has_records);
+  };
+
+  // Archiving also ends the account's open sessions; readCurrentSession refuses it from then on.
+  const setArchived = (userId: number, archived: boolean) =>
+    db.batch([
+      db
+        .prepare(
+          `UPDATE users
+           SET archived_at = ${archived ? 'CURRENT_TIMESTAMP' : 'NULL'},
+               updated_at = CURRENT_TIMESTAMP
+           WHERE id = ?`,
+        )
+        .bind(userId),
+      ...(archived ? [db.prepare('DELETE FROM auth_sessions WHERE user_id = ?').bind(userId)] : []),
+    ]);
 
   // An agency and its account are created together; the welcome letter goes to the agency email.
   const createAgency = async (input: { name?: unknown; email?: unknown }) => {
@@ -871,6 +903,13 @@ export function createProposalRepository(db: D1Database) {
   const updateAgency = async (id: number, input: { name?: unknown; email?: unknown }) => {
     const agency = normalizeAgencyInput(input);
     const existing = await getAgency(id);
+    if (existing.archivedAt) {
+      throw createError({
+        statusCode: 409,
+        statusMessage: 'Conflict',
+        message: '請先還原機關，再修改',
+      });
+    }
     await assertEmailFree(agency.email, existing.accountId);
 
     // The account keeps the agency's name, and is created here if it was ever missing.
@@ -893,14 +932,36 @@ export function createProposalRepository(db: D1Database) {
     return getAgency(id);
   };
 
-  const deleteAgency = async (id: number) => {
+  const archiveAgency = async (id: number, archived: boolean) => {
     const agency = await getAgency(id);
 
     if (agency.isSecretariat) {
       throw createError({
         statusCode: 409,
         statusMessage: 'Conflict',
-        message: '秘書處負責管理系統，無法刪除',
+        message: '秘書處負責管理系統，無法封存',
+      });
+    }
+    if (!agency.accountId) {
+      throw createError({
+        statusCode: 409,
+        statusMessage: 'Conflict',
+        message: '機關尚未設定帳號',
+      });
+    }
+
+    await setArchived(agency.accountId, archived);
+    return getAgency(id);
+  };
+
+  const deleteAgency = async (id: number) => {
+    const agency = await getAgency(id);
+
+    if (agency.isSecretariat || (agency.accountId && !agency.archivedAt)) {
+      throw createError({
+        statusCode: 409,
+        statusMessage: 'Conflict',
+        message: '請先封存機關，再永久刪除',
       });
     }
 
@@ -913,7 +974,7 @@ export function createProposalRepository(db: D1Database) {
       throw createError({
         statusCode: 409,
         statusMessage: 'Conflict',
-        message: '機關仍有議案，無法刪除',
+        message: '機關已有議案紀錄，只能保留在封存名單',
       });
     }
 
@@ -1075,15 +1136,18 @@ export function createProposalRepository(db: D1Database) {
 
     const placeholders = normalizedUsers.map(() => '?').join(', ');
     const { results: existingUsers = [] } = await db
-      .prepare(`SELECT email FROM users WHERE email IN (${placeholders})`)
+      .prepare(`SELECT email, archived_at FROM users WHERE email IN (${placeholders})`)
       .bind(...normalizedUsers.map((user) => user.email))
-      .all<{ email: string }>();
+      .all<{ email: string; archived_at: string | null }>();
 
     if (existingUsers.length > 0) {
+      const emails = existingUsers.map((user) =>
+        user.archived_at ? `${user.email}（已封存，請到封存名單還原）` : user.email,
+      );
       throw createError({
         statusCode: 409,
         statusMessage: 'Conflict',
-        message: `以下 Email 已存在：${existingUsers.map((user) => user.email).join('、')}`,
+        message: `以下 Email 已存在：${emails.join('、')}`,
       });
     }
 
@@ -1119,12 +1183,13 @@ export function createProposalRepository(db: D1Database) {
   const updateUser = async (id: number, input: UserInput) => {
     const user = normalizeUserInput(input);
     await validateCommitteeIds(user.committeeIds);
-    const existing = await db
-      .prepare("SELECT id FROM users WHERE id = ? AND permission_role = 'legislator'")
-      .bind(id)
-      .first();
-    if (!existing) {
-      throw createError({ statusCode: 404, statusMessage: 'Not Found', message: '找不到指定人員' });
+    const existing = await findLegislator(id);
+    if (existing.archived_at) {
+      throw createError({
+        statusCode: 409,
+        statusMessage: 'Conflict',
+        message: '請先還原議員，再修改',
+      });
     }
     await assertEmailFree(user.email, id);
     await db.batch([
@@ -1156,16 +1221,48 @@ export function createProposalRepository(db: D1Database) {
     return (await rowsToUsers(db, [row]))[0]!;
   };
 
-  const deleteUser = async (id: number) => {
-    const result = await db
-      .prepare("DELETE FROM users WHERE id = ? AND permission_role = 'legislator'")
+  const findLegislator = async (id: number) => {
+    const user = await db
+      .prepare("SELECT id, archived_at FROM users WHERE id = ? AND permission_role = 'legislator'")
       .bind(id)
-      .run<{ meta?: { changes?: number } }>();
+      .first<{ id: number; archived_at: string | null }>();
 
-    if (result?.meta?.changes === 0) {
+    if (!user) {
       throw createError({ statusCode: 404, statusMessage: 'Not Found', message: '找不到指定人員' });
     }
 
+    return user;
+  };
+
+  const archiveUser = async (id: number, archived: boolean) => {
+    await findLegislator(id);
+    await setArchived(id, archived);
+    const row = await db
+      .prepare(`SELECT ${USER_COLUMNS} FROM users WHERE id = ?`)
+      .bind(id)
+      .first<UserRow>();
+    return (await rowsToUsers(db, [row!]))[0]!;
+  };
+
+  const deleteUser = async (id: number) => {
+    const user = await findLegislator(id);
+
+    if (!user.archived_at) {
+      throw createError({
+        statusCode: 409,
+        statusMessage: 'Conflict',
+        message: '請先封存議員，再永久刪除',
+      });
+    }
+    if (await userHasRecords(id)) {
+      throw createError({
+        statusCode: 409,
+        statusMessage: 'Conflict',
+        message: '已有提案或連署紀錄，只能保留在封存名單',
+      });
+    }
+
+    await db.prepare('DELETE FROM users WHERE id = ?').bind(id).run();
     return { success: true };
   };
 
@@ -1175,7 +1272,7 @@ export function createProposalRepository(db: D1Database) {
         `SELECT ${USER_COLUMNS}
          FROM users
          WHERE permission_role = 'legislator'
-         ORDER BY name ASC`,
+         ORDER BY archived_at IS NOT NULL, name ASC`,
       )
       .all<UserRow>();
 
@@ -1641,8 +1738,6 @@ export function createProposalRepository(db: D1Database) {
           `SELECT ${PROPOSAL_COLUMNS}
            FROM proposals
            LEFT JOIN committees ON committees.id = proposals.committee_id
-           INNER JOIN users AS proposers ON proposers.id = proposals.proposer_id
-           LEFT JOIN agencies ON agencies.id = proposals.agency_id
            ${whereClause}
            ORDER BY proposals.proposed_at DESC, proposals.id DESC`,
         ),
@@ -1730,9 +1825,21 @@ export function createProposalRepository(db: D1Database) {
     }
 
     const proposer = await db
-      .prepare('SELECT id, permission_role, agency_id FROM users WHERE id = ?')
+      .prepare(
+        `SELECT users.id, users.name, users.permission_role, users.agency_id,
+                agencies.name AS agency_name
+         FROM users
+         LEFT JOIN agencies ON agencies.id = users.agency_id
+         WHERE users.id = ? AND users.archived_at IS NULL`,
+      )
       .bind(proposal.proposerId)
-      .first<{ id: number; permission_role: string; agency_id: number | null }>();
+      .first<{
+        id: number;
+        name: string;
+        permission_role: string;
+        agency_id: number | null;
+        agency_name: string | null;
+      }>();
 
     if (!proposer) {
       throw createError({
@@ -1775,9 +1882,10 @@ export function createProposalRepository(db: D1Database) {
            proposed_at,
            proposer_id,
            agency_id,
+           proposer_name,
            subject,
            description
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
          RETURNING id`,
       )
       .bind(
@@ -1787,6 +1895,8 @@ export function createProposalRepository(db: D1Database) {
         proposal.proposedAt,
         proposal.proposerId,
         agencyId,
+        // The name shown now stays on the proposal, whatever later happens to the account.
+        agencyId ? (proposer.agency_name ?? proposer.name) : proposer.name,
         proposal.subject,
         proposal.description,
       )
@@ -2009,8 +2119,8 @@ export function createProposalRepository(db: D1Database) {
     // The proposal and user checks are part of the write so scheduling cannot race past them.
     await db
       .prepare(
-        `INSERT INTO proposal_cosponsors (proposal_id, user_id, signed_at)
-         SELECT proposals.id, users.id, CURRENT_TIMESTAMP
+        `INSERT INTO proposal_cosponsors (proposal_id, user_id, cosponsor_name, signed_at)
+         SELECT proposals.id, users.id, users.name, CURRENT_TIMESTAMP
          FROM proposals
          INNER JOIN users ON users.id = ?
          WHERE proposals.id = ?
@@ -2019,6 +2129,7 @@ export function createProposalRepository(db: D1Database) {
            AND proposals.agency_id IS NULL
            AND proposals.proposer_id <> users.id
            AND users.permission_role = 'legislator'
+           AND users.archived_at IS NULL
          ON CONFLICT(proposal_id, user_id) DO NOTHING`,
       )
       .bind(userId, id)
@@ -2132,6 +2243,7 @@ export function createProposalRepository(db: D1Database) {
     createAgency,
     updateAgency,
     deleteAgency,
+    archiveAgency,
     getAgencies,
     createSession,
     deleteSession,
@@ -2140,6 +2252,7 @@ export function createProposalRepository(db: D1Database) {
     createUsers,
     updateUser,
     deleteUser,
+    archiveUser,
     getUsers,
     createMeeting,
     updateMeeting,
