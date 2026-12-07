@@ -136,6 +136,7 @@ Reference data:
 - `POST /api/committees`
 - `PUT /api/committees/:id`
 - `DELETE /api/committees/:id`
+- `PUT /api/committees/members` (replaces the active legislators of each listed committee; archived legislators keep their memberships)
 - `GET /api/agencies`
 - `POST /api/agencies` (also creates the agency's account and sends it a welcome letter)
 - `PUT /api/agencies/:id` (name and group email)

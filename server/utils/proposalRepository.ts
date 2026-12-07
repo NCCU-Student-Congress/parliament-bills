@@ -791,6 +791,79 @@ export function createProposalRepository(db: D1Database) {
 
   const deleteCommittee = (id: number) => deleteById('committees', id, '找不到指定委員會');
 
+  // Replaces the active legislators of each listed committee in one batch. Archived legislators
+  // keep their memberships, since the assignment screen only shows active ones.
+  const setCommitteeMembers = async (input: { committees?: unknown }) => {
+    if (!Array.isArray(input.committees)) {
+      throw createError({
+        statusCode: 400,
+        statusMessage: 'Bad Request',
+        message: '委員會資料格式不正確',
+      });
+    }
+
+    const entries = input.committees.map((entry: { committeeId?: unknown; userIds?: unknown }) => {
+      const committeeId = toPositiveInteger(entry?.committeeId);
+      const userIds = Array.isArray(entry?.userIds)
+        ? [...new Set(entry.userIds.map(toPositiveInteger))]
+        : null;
+      if (!committeeId || !userIds || userIds.some((id) => !id)) {
+        throw createError({
+          statusCode: 400,
+          statusMessage: 'Bad Request',
+          message: '委員會資料格式不正確',
+        });
+      }
+      return { committeeId, userIds: userIds as number[] };
+    });
+
+    const committeeIds = entries.map((entry) => entry.committeeId);
+    if (new Set(committeeIds).size !== committeeIds.length) {
+      throw createError({ statusCode: 400, statusMessage: 'Bad Request', message: '委員會重複' });
+    }
+    await validateCommitteeIds(committeeIds);
+
+    const userIds = [...new Set(entries.flatMap((entry) => entry.userIds))];
+    if (userIds.length) {
+      const placeholders = userIds.map(() => '?').join(', ');
+      const { results = [] } = await db
+        .prepare(
+          `SELECT id FROM users
+           WHERE id IN (${placeholders})
+             AND permission_role = 'legislator'
+             AND archived_at IS NULL`,
+        )
+        .bind(...userIds)
+        .all<{ id: number }>();
+      if (results.length !== userIds.length) {
+        throw createError({
+          statusCode: 400,
+          statusMessage: 'Bad Request',
+          message: '只能分配在任的議員',
+        });
+      }
+    }
+
+    await db.batch(
+      entries.flatMap(({ committeeId, userIds: members }) => [
+        db
+          .prepare(
+            `DELETE FROM user_committees
+             WHERE committee_id = ?
+               AND user_id IN (SELECT id FROM users WHERE archived_at IS NULL)`,
+          )
+          .bind(committeeId),
+        ...members.map((userId) =>
+          db
+            .prepare('INSERT INTO user_committees (user_id, committee_id) VALUES (?, ?)')
+            .bind(userId, committeeId),
+        ),
+      ]),
+    );
+
+    return { success: true };
+  };
+
   const getCommittees = async () => {
     const { results = [] } = await db
       .prepare(
@@ -2240,6 +2313,7 @@ export function createProposalRepository(db: D1Database) {
     updateCommittee,
     deleteCommittee,
     getCommittees,
+    setCommitteeMembers,
     createAgency,
     updateAgency,
     deleteAgency,

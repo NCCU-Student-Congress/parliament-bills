@@ -396,200 +396,220 @@
       aria-labelledby="admin-tab-legislators"
       class="grid gap-6"
     >
-      <section class="admin-section">
-        <div class="section-head">
-          <h2 class="section-title">議員</h2>
-        </div>
-
-        <form class="form-grid" @submit.prevent="submitUser">
-          <label class="field">
-            <span>姓名</span>
-            <input v-model="userForm.name" required class="control" />
-          </label>
-          <label class="field">
-            <span>Email</span>
-            <input v-model="userForm.email" required type="email" class="control" />
-          </label>
-          <fieldset class="field md:col-span-2">
-            <legend>所屬委員會（可複選）</legend>
-            <div class="checkbox-list">
-              <label v-for="committee in committees" :key="committee.id" class="checkbox-option">
-                <input
-                  v-model="userForm.committeeIds"
-                  type="checkbox"
-                  :value="String(committee.id)"
-                />
-                {{ committee.name }}
-              </label>
-              <span v-if="!committeesLoading && committees.length === 0" class="checkbox-empty"
-                >尚無委員會</span
-              >
-            </div>
-          </fieldset>
-          <div class="form-actions">
+      <CommitteeAssignment
+        v-if="assigningCommittees"
+        ref="committeeAssignment"
+        :committees="committees"
+        :users="activeUsers"
+        @saved="onCommitteeAssignmentSaved"
+        @close="assigningCommittees = false"
+      />
+      <template v-else>
+        <section class="admin-section">
+          <div class="section-head">
+            <h2 class="section-title">議員</h2>
             <button
-              class="btn btn-primary w-28 justify-center"
-              type="submit"
-              :disabled="isSubmitting"
+              class="btn btn-secondary"
+              type="button"
+              :disabled="usersLoading || committeesLoading"
+              @click="assigningCommittees = true"
             >
-              新增議員
+              委員會分配
             </button>
           </div>
-        </form>
 
-        <form class="form-grid bulk-user-form" @submit.prevent="submitBulkUsers">
-          <label class="field md:col-span-2">
-            <span>批次名單</span>
-            <textarea
-              v-model="bulkUserForm.entries"
-              v-auto-resize
-              required
-              rows="1"
-              class="control auto-resize-textarea"
-              placeholder="姓名<email>,姓名<email>"
-            ></textarea>
-          </label>
-          <fieldset class="field md:col-span-2">
-            <legend>所屬委員會（可複選）</legend>
-            <div class="checkbox-list">
-              <label v-for="committee in committees" :key="committee.id" class="checkbox-option">
-                <input
-                  v-model="bulkUserForm.committeeIds"
-                  type="checkbox"
-                  :value="String(committee.id)"
-                />
-                {{ committee.name }}
-              </label>
-              <span v-if="!committeesLoading && committees.length === 0" class="checkbox-empty"
-                >尚無委員會</span
+          <form class="form-grid" @submit.prevent="submitUser">
+            <label class="field">
+              <span>姓名</span>
+              <input v-model="userForm.name" required class="control" />
+            </label>
+            <label class="field">
+              <span>Email</span>
+              <input v-model="userForm.email" required type="email" class="control" />
+            </label>
+            <fieldset class="field md:col-span-2">
+              <legend>所屬委員會（可複選）</legend>
+              <div class="checkbox-list">
+                <label v-for="committee in committees" :key="committee.id" class="checkbox-option">
+                  <input
+                    v-model="userForm.committeeIds"
+                    type="checkbox"
+                    :value="String(committee.id)"
+                  />
+                  {{ committee.name }}
+                </label>
+                <span v-if="!committeesLoading && committees.length === 0" class="checkbox-empty"
+                  >尚無委員會</span
+                >
+              </div>
+            </fieldset>
+            <div class="form-actions">
+              <button
+                class="btn btn-primary w-28 justify-center"
+                type="submit"
+                :disabled="isSubmitting"
               >
+                新增議員
+              </button>
             </div>
-          </fieldset>
-          <div class="form-actions md:col-span-2">
-            <button class="btn btn-primary" type="submit" :disabled="isSubmitting">
-              大量新增議員
-            </button>
-            <button class="btn btn-secondary" type="button" @click="resetBulkUserForm">清空</button>
+          </form>
+
+          <form class="form-grid bulk-user-form" @submit.prevent="submitBulkUsers">
+            <label class="field md:col-span-2">
+              <span>批次名單</span>
+              <textarea
+                v-model="bulkUserForm.entries"
+                v-auto-resize
+                required
+                rows="1"
+                class="control auto-resize-textarea"
+                placeholder="姓名<email>,姓名<email>"
+              ></textarea>
+            </label>
+            <fieldset class="field md:col-span-2">
+              <legend>所屬委員會（可複選）</legend>
+              <div class="checkbox-list">
+                <label v-for="committee in committees" :key="committee.id" class="checkbox-option">
+                  <input
+                    v-model="bulkUserForm.committeeIds"
+                    type="checkbox"
+                    :value="String(committee.id)"
+                  />
+                  {{ committee.name }}
+                </label>
+                <span v-if="!committeesLoading && committees.length === 0" class="checkbox-empty"
+                  >尚無委員會</span
+                >
+              </div>
+            </fieldset>
+            <div class="form-actions md:col-span-2">
+              <button class="btn btn-primary" type="submit" :disabled="isSubmitting">
+                大量新增議員
+              </button>
+              <button class="btn btn-secondary" type="button" @click="resetBulkUserForm">
+                清空
+              </button>
+            </div>
+          </form>
+        </section>
+
+        <section class="admin-section">
+          <div class="section-head">
+            <h2 class="section-title">議員名單</h2>
           </div>
-        </form>
-      </section>
+          <div class="table-wrap" role="region" aria-label="議員名單" tabindex="0">
+            <table class="admin-table admin-table-wide">
+              <thead>
+                <tr>
+                  <th>姓名</th>
+                  <th>Email</th>
+                  <th>委員會</th>
+                  <th>帳號啟用</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="user in activeUsers" :key="user.id" class="data-row">
+                  <td data-label="姓名">{{ user.name }}</td>
+                  <td data-label="Email">{{ user.email }}</td>
+                  <td data-label="委員會">{{ getCommitteeNames(user.committeeIds) }}</td>
+                  <td data-label="帳號啟用">{{ user.hasPassword ? '已啟用' : '未啟用' }}</td>
+                  <td data-label="操作">
+                    <div class="row-actions">
+                      <button
+                        class="icon-action"
+                        type="button"
+                        :aria-label="`重寄歡迎信給 ${user.name}`"
+                        :title="`重寄歡迎信給 ${user.name}`"
+                        @click="resendWelcomeEmail(user)"
+                      >
+                        <EnvelopeIcon class="h-5 w-5" aria-hidden="true" />
+                      </button>
+                      <button
+                        class="icon-action"
+                        type="button"
+                        :aria-label="`編輯議員 ${user.name}`"
+                        :title="`編輯議員 ${user.name}`"
+                        @click="editUser(user)"
+                      >
+                        <PencilIcon class="h-5 w-5" aria-hidden="true" />
+                      </button>
+                      <button
+                        class="icon-action"
+                        type="button"
+                        :aria-label="`封存議員 ${user.name}`"
+                        :title="`封存議員 ${user.name}`"
+                        @click="setArchived('users', user.id, user.name, true)"
+                      >
+                        <ArchiveBoxArrowDownIcon class="h-5 w-5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+                <tr v-if="usersLoading">
+                  <td colspan="5" class="loading-cell"><LoadingSpinner /></td>
+                </tr>
+                <tr v-else-if="activeUsers.length === 0">
+                  <td colspan="5" class="empty-cell">尚無議員</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
 
-      <section class="admin-section">
-        <div class="section-head">
-          <h2 class="section-title">議員名單</h2>
-        </div>
-        <div class="table-wrap" role="region" aria-label="議員名單" tabindex="0">
-          <table class="admin-table admin-table-wide">
-            <thead>
-              <tr>
-                <th>姓名</th>
-                <th>Email</th>
-                <th>委員會</th>
-                <th>帳號啟用</th>
-                <th>操作</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="user in activeUsers" :key="user.id" class="data-row">
-                <td data-label="姓名">{{ user.name }}</td>
-                <td data-label="Email">{{ user.email }}</td>
-                <td data-label="委員會">{{ getCommitteeNames(user.committeeIds) }}</td>
-                <td data-label="帳號啟用">{{ user.hasPassword ? '已啟用' : '未啟用' }}</td>
-                <td data-label="操作">
-                  <div class="row-actions">
-                    <button
-                      class="icon-action"
-                      type="button"
-                      :aria-label="`重寄歡迎信給 ${user.name}`"
-                      :title="`重寄歡迎信給 ${user.name}`"
-                      @click="resendWelcomeEmail(user)"
-                    >
-                      <EnvelopeIcon class="h-5 w-5" aria-hidden="true" />
-                    </button>
-                    <button
-                      class="icon-action"
-                      type="button"
-                      :aria-label="`編輯議員 ${user.name}`"
-                      :title="`編輯議員 ${user.name}`"
-                      @click="editUser(user)"
-                    >
-                      <PencilIcon class="h-5 w-5" aria-hidden="true" />
-                    </button>
-                    <button
-                      class="icon-action"
-                      type="button"
-                      :aria-label="`封存議員 ${user.name}`"
-                      :title="`封存議員 ${user.name}`"
-                      @click="setArchived('users', user.id, user.name, true)"
-                    >
-                      <ArchiveBoxArrowDownIcon class="h-5 w-5" aria-hidden="true" />
-                    </button>
-                  </div>
-                </td>
-              </tr>
-              <tr v-if="usersLoading">
-                <td colspan="5" class="loading-cell"><LoadingSpinner /></td>
-              </tr>
-              <tr v-else-if="activeUsers.length === 0">
-                <td colspan="5" class="empty-cell">尚無議員</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section class="admin-section">
-        <div class="section-head">
-          <h2 class="section-title">已封存議員</h2>
-        </div>
-        <p class="section-note">
-          封存的議員無法登入，但提案與連署保留原名。沒有提案或連署紀錄的議員才能永久刪除。
-        </p>
-        <div class="table-wrap" role="region" aria-label="已封存議員" tabindex="0">
-          <table class="admin-table admin-table-wide">
-            <thead>
-              <tr>
-                <th>姓名</th>
-                <th>Email</th>
-                <th>封存日期</th>
-                <th>操作</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="user in archivedUsers" :key="user.id" class="data-row">
-                <td data-label="姓名">{{ user.name }}</td>
-                <td data-label="Email">{{ user.email }}</td>
-                <td data-label="封存日期">{{ formatDate(fromSqlTimestamp(user.archivedAt)) }}</td>
-                <td data-label="操作">
-                  <div class="row-actions">
-                    <button
-                      class="icon-action"
-                      type="button"
-                      :aria-label="`還原議員 ${user.name}`"
-                      :title="`還原議員 ${user.name}`"
-                      @click="setArchived('users', user.id, user.name, false)"
-                    >
-                      <ArrowUturnLeftIcon class="h-5 w-5" aria-hidden="true" />
-                    </button>
-                    <button
-                      class="icon-action danger"
-                      type="button"
-                      :aria-label="`永久刪除議員 ${user.name}`"
-                      :title="`永久刪除議員 ${user.name}`"
-                      @click="deletePermanently('users', user.id, user.name, '議員')"
-                    >
-                      <TrashIcon class="h-5 w-5" aria-hidden="true" />
-                    </button>
-                  </div>
-                </td>
-              </tr>
-              <tr v-if="!usersLoading && archivedUsers.length === 0">
-                <td colspan="4" class="empty-cell">尚無封存議員</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
+        <section class="admin-section">
+          <div class="section-head">
+            <h2 class="section-title">已封存議員</h2>
+          </div>
+          <p class="section-note">
+            封存的議員無法登入，但提案與連署保留原名。沒有提案或連署紀錄的議員才能永久刪除。
+          </p>
+          <div class="table-wrap" role="region" aria-label="已封存議員" tabindex="0">
+            <table class="admin-table admin-table-wide">
+              <thead>
+                <tr>
+                  <th>姓名</th>
+                  <th>Email</th>
+                  <th>封存日期</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="user in archivedUsers" :key="user.id" class="data-row">
+                  <td data-label="姓名">{{ user.name }}</td>
+                  <td data-label="Email">{{ user.email }}</td>
+                  <td data-label="封存日期">{{ formatDate(fromSqlTimestamp(user.archivedAt)) }}</td>
+                  <td data-label="操作">
+                    <div class="row-actions">
+                      <button
+                        class="icon-action"
+                        type="button"
+                        :aria-label="`還原議員 ${user.name}`"
+                        :title="`還原議員 ${user.name}`"
+                        @click="setArchived('users', user.id, user.name, false)"
+                      >
+                        <ArrowUturnLeftIcon class="h-5 w-5" aria-hidden="true" />
+                      </button>
+                      <button
+                        class="icon-action danger"
+                        type="button"
+                        :aria-label="`永久刪除議員 ${user.name}`"
+                        :title="`永久刪除議員 ${user.name}`"
+                        @click="deletePermanently('users', user.id, user.name, '議員')"
+                      >
+                        <TrashIcon class="h-5 w-5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+                <tr v-if="!usersLoading && archivedUsers.length === 0">
+                  <td colspan="4" class="empty-cell">尚無封存議員</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </template>
 
       <dialog
         ref="userEditDialog"
@@ -947,6 +967,8 @@
     tabOrder.includes(route.query.tab as AdminTab) ? (route.query.tab as AdminTab) : 'meetings',
   );
   const minutesEditor = ref<{ hasUnsavedChanges: () => boolean } | null>(null);
+  const committeeAssignment = ref<{ hasUnsavedChanges: () => boolean } | null>(null);
+  const assigningCommittees = ref(false);
   const agendaEditor = ref<{ savePendingChanges: () => Promise<boolean> } | null>(null);
 
   function setActiveAdminTab(tab: AdminTab) {
@@ -981,7 +1003,21 @@
 
   async function canLeaveAdminTab() {
     if (agendaEditor.value && !(await agendaEditor.value.savePendingChanges())) return false;
-    return confirmUnsavedMinutes();
+    if (
+      committeeAssignment.value?.hasUnsavedChanges() &&
+      !window.confirm('委員會分配尚未儲存，確定要離開嗎？')
+    ) {
+      return false;
+    }
+    if (!confirmUnsavedMinutes()) return false;
+    assigningCommittees.value = false;
+    return true;
+  }
+
+  async function onCommitteeAssignmentSaved() {
+    assigningCommittees.value = false;
+    notice.value = '已儲存委員會分配';
+    await refreshAll();
   }
 
   onBeforeRouteUpdate(async (to, from) => {
