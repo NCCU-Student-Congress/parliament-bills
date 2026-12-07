@@ -37,12 +37,46 @@
           </p>
         </div>
       </section>
+
+      <section class="rounded-lg border border-gray-200 bg-white p-5 shadow-sm">
+        <h2 class="mb-3 text-xl font-bold text-gray-900">npm 套件</h2>
+        <p class="mb-4 text-sm leading-relaxed text-gray-700">
+          以下套件的程式碼包含在本系統中，依各自的授權條款使用。
+        </p>
+        <p
+          v-if="npmStatus === 'error' || (npmStatus === 'success' && !npmLicenses?.length)"
+          class="text-sm text-gray-600"
+        >
+          無法載入套件清單，請稍後再試。
+        </p>
+        <p v-else-if="npmStatus !== 'success'" class="text-sm text-gray-600">載入中...</p>
+        <ul v-else class="divide-y divide-gray-200 border-y border-gray-200">
+          <li v-for="pkg in npmLicenses" :key="`${pkg.name}@${pkg.versions.join()}`">
+            <details>
+              <summary class="cursor-pointer py-3 text-sm text-gray-900">
+                <span class="font-semibold break-all">{{ pkg.name }}</span>
+                <span class="ml-1.5 text-gray-600"
+                  >{{ pkg.versions.join('、') }} · {{ pkg.license }}</span
+                >
+              </summary>
+              <pre
+                v-if="pkg.text"
+                class="mb-3 overflow-x-auto rounded bg-gray-50 p-3 text-xs whitespace-pre-wrap text-gray-700"
+                >{{ pkg.text }}</pre>
+              <p v-else class="mb-3 text-sm text-gray-600">
+                此套件未附授權全文，授權條款為 {{ pkg.license }}。
+              </p>
+            </details>
+          </li>
+        </ul>
+      </section>
     </div>
   </div>
 </template>
 
 <script setup>
   import notices from '~~/THIRD_PARTY_NOTICES.md?raw';
+  import { NPM_LICENSES_PATH } from '~~/shared/types/npmLicense';
 
   usePublicSeo(
     '開源授權聲明',
@@ -66,9 +100,16 @@
       return { title: title.trim(), paragraphs };
     });
 
+  // The build writes this list next to the site's static files, so only the browser can fetch it.
+  const { data: npmLicenses, status: npmStatus } = useFetch(NPM_LICENSES_PATH, {
+    server: false,
+    lazy: true,
+  });
+
+  // A URL runs over printable ASCII and stops before trailing punctuation, a space or CJK text.
   function parseInline(text) {
     return text
-      .split(/(`[^`]+`|https?:\/\/[^\s]+?(?=[.,，。)]?(?:\s|$)))/)
+      .split(/(`[^`]+`|https?:\/\/[\x21-\x7e]+?(?=[.,)]?(?:[^\x21-\x7e]|$)))/)
       .filter(Boolean)
       .map((value) => {
         if (value.startsWith('`')) return { type: 'code', value: value.slice(1, -1) };
