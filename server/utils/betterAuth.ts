@@ -3,6 +3,7 @@ import { betterAuth } from 'better-auth';
 import { APIError, createAuthEndpoint, createAuthMiddleware, isAPIError } from 'better-auth/api';
 import { setSessionCookie } from 'better-auth/cookies';
 import { emailOTP } from 'better-auth/plugins/email-otp';
+import { passkey } from '@better-auth/passkey';
 import type { H3Event } from 'h3';
 import { createError, getRequestURL, isError } from 'h3';
 import { buildVerificationCodeEmail } from './authEmails';
@@ -22,9 +23,11 @@ const TURNSTILE_HEADER = 'x-turnstile-token';
 const TURNSTILE_ACTIONS: Record<string, string> = {
   '/sign-in/email': 'login',
   '/email-otp/request-password-reset': 'password_reset',
+  // The login page sends sign-in codes with the same widget it uses for passwords.
+  '/email-otp/send-verification-otp': 'login',
 };
-// Codes are only used to set or reset a password. Better Auth's link-based reset and the plugin's
-// other routes stay off; /sign-in/email-otp in particular would allow signing in with a code alone.
+// Codes set or reset a password and sign people in. Better Auth's link-based reset and the
+// plugin's email verification and email change routes stay off.
 const DISABLED_PATHS = [
   '/sign-up/email',
   '/update-user',
@@ -32,9 +35,7 @@ const DISABLED_PATHS = [
   '/delete-user',
   '/request-password-reset',
   '/reset-password',
-  '/email-otp/send-verification-otp',
   '/email-otp/verify-email',
-  '/sign-in/email-otp',
   '/forget-password/email-otp',
   '/email-otp/request-email-change',
   '/email-otp/change-email',
@@ -231,6 +232,10 @@ function createAuth(event: H3Event) {
         // default of three a minute without letting someone run through the codes.
         '/email-otp/check-verification-otp': { window: 60, max: 10 },
         '/email-otp/reset-password': { window: 60, max: 10 },
+        '/email-otp/send-verification-otp': { window: 600, max: 3 },
+        '/sign-in/email-otp': { window: 60, max: 10 },
+        '/change-password': { window: 600, max: 10 },
+        '/passkey/verify-authentication': { window: 60, max: 10 },
       },
     },
     advanced: {
@@ -257,8 +262,35 @@ function createAuth(event: H3Event) {
         await clearFailedLogins(user.id);
       },
     },
+    // Every way of signing in ends here, so an archived account is refused whichever one it used.
+    databaseHooks: {
+      session: {
+        create: {
+          before: async (session) => {
+            const user = await db
+              .prepare('SELECT archived_at FROM users WHERE id = ?')
+              .bind(Number(session.userId))
+              .first<{ archived_at: string | null }>();
+            if (!user || user.archived_at) {
+              throw APIError.from('UNAUTHORIZED', {
+                message: '此帳號已封存，無法登入',
+                code: 'ACCOUNT_ARCHIVED',
+              });
+            }
+          },
+        },
+      },
+    },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        // Reset codes come only from /email-otp/request-password-reset, which has its own limit.
+        if (ctx.path === '/email-otp/send-verification-otp' && ctx.body?.type !== 'sign-in') {
+          throw APIError.from('BAD_REQUEST', {
+            message: 'Invalid OTP type',
+            code: 'INVALID_OTP_TYPE',
+          });
+        }
+
         const action = TURNSTILE_ACTIONS[ctx.path];
         if (!action) return;
 
@@ -315,7 +347,7 @@ function createAuth(event: H3Event) {
         // Mail failures are logged by sendEmails; the response stays the same either way so it
         // never shows which addresses have an account.
         sendVerificationOTP: async ({ email, otp, type }) => {
-          if (type !== 'forget-password') return;
+          if (type !== 'forget-password' && type !== 'sign-in') return;
 
           const account = await db
             .prepare('SELECT archived_at FROM users WHERE email = ?')
@@ -328,8 +360,27 @@ function createAuth(event: H3Event) {
               to: email,
               code: otp,
               expiresInMinutes: OTP_TTL_SECONDS / 60,
+              purpose: type === 'sign-in' ? 'sign-in' : 'set-password',
             }),
           ]);
+        },
+      }),
+      passkey({
+        rpID: new URL(origin).hostname,
+        rpName: '政大學生議會議案系統',
+        origin,
+        schema: {
+          passkey: {
+            modelName: 'auth_passkeys',
+            fields: {
+              userId: 'user_id',
+              publicKey: 'public_key',
+              credentialID: 'credential_id',
+              deviceType: 'device_type',
+              backedUp: 'backed_up',
+              createdAt: 'created_at',
+            },
+          },
         },
       }),
       ...(bypassEnabled ? [devBypassPlugin(event)] : []),
