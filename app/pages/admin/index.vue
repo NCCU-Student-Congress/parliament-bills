@@ -274,7 +274,7 @@
               <tr>
                 <th>名稱</th>
                 <th>團體 Email</th>
-                <th>密碼</th>
+                <th>帳號啟用</th>
                 <th>操作</th>
               </tr>
             </thead>
@@ -284,7 +284,7 @@
                   {{ agency.name }}<span v-if="agency.isSecretariat">（系統管理）</span>
                 </td>
                 <td data-label="團體 Email">{{ agency.email ?? '未設定' }}</td>
-                <td data-label="密碼">{{ agency.hasPassword ? '已設定' : '未設定' }}</td>
+                <td data-label="帳號啟用">{{ agency.hasPassword ? '已啟用' : '未啟用' }}</td>
                 <td data-label="操作">
                   <div class="row-actions">
                     <button
@@ -485,7 +485,7 @@
                 <th>姓名</th>
                 <th>Email</th>
                 <th>委員會</th>
-                <th>密碼</th>
+                <th>帳號啟用</th>
                 <th>操作</th>
               </tr>
             </thead>
@@ -494,7 +494,7 @@
                 <td data-label="姓名">{{ user.name }}</td>
                 <td data-label="Email">{{ user.email }}</td>
                 <td data-label="委員會">{{ getCommitteeNames(user.committeeIds) }}</td>
-                <td data-label="密碼">{{ user.hasPassword ? '已設定' : '未設定' }}</td>
+                <td data-label="帳號啟用">{{ user.hasPassword ? '已啟用' : '未啟用' }}</td>
                 <td data-label="操作">
                   <div class="row-actions">
                     <button
@@ -1307,7 +1307,7 @@
   // Takes a person or an agency's account.
   async function resendWelcomeEmail(user: Pick<User, 'id' | 'name' | 'hasPassword'>) {
     const prompt = user.hasPassword
-      ? `${user.name} 已設定密碼。仍要重寄歡迎信嗎？信中連結可用來重設密碼。`
+      ? `${user.name} 的帳號已啟用。仍要重寄歡迎信嗎？信中連結可用來重設密碼。`
       : `確定要重寄歡迎信給 ${user.name} 嗎？`;
     if (typeof window !== 'undefined' && !window.confirm(prompt)) return;
 
