@@ -1,13 +1,11 @@
 <!-- pages/login/set-password.vue -->
 <script setup lang="ts">
-  import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+  import { computed, nextTick, ref } from 'vue';
   import { useRoute } from 'vue-router';
-  import { SITE_CONFIG } from '~/utils/constants.js';
+  import { SITE_CONFIG, VERIFICATION_CODE_LENGTH } from '~/utils/constants.js';
 
   const MIN_PASSWORD_LENGTH = 8;
   const MAX_PASSWORD_LENGTH = 128;
-  const CODE_LENGTH = 6;
-  const RESEND_COOLDOWN_SECONDS = 60;
 
   type Step = 'email' | 'code' | 'password';
 
@@ -20,34 +18,16 @@
   const errorMessage = ref('');
   const noticeMessage = ref('');
   const isLoading = ref(false);
-  const codeInput = ref<HTMLInputElement | null>(null);
+  const codeInput = ref<{ focus: () => void } | null>(null);
   const passwordInput = ref<HTMLInputElement | null>(null);
   const turnstile = useTurnstile('password_reset');
   const turnstileContainer = turnstile.container;
 
-  // Requests share a rate limit, so the send button waits a minute between codes.
-  const cooldownUntil = ref(0);
-  const now = ref(Date.now());
-  let cooldownTimer: ReturnType<typeof setInterval> | undefined;
-  const cooldownSeconds = computed(() =>
-    Math.max(0, Math.ceil((cooldownUntil.value - now.value) / 1000)),
-  );
-
-  function startCooldown() {
-    cooldownUntil.value = Date.now() + RESEND_COOLDOWN_SECONDS * 1000;
-    now.value = Date.now();
-    clearInterval(cooldownTimer);
-    cooldownTimer = setInterval(() => {
-      now.value = Date.now();
-      if (cooldownSeconds.value === 0) clearInterval(cooldownTimer);
-    }, 1000);
-  }
-
-  onBeforeUnmount(() => clearInterval(cooldownTimer));
+  const { remaining: cooldownSeconds, start: startCooldown } = useResendCooldown();
 
   const stepCopy = computed(() => {
     if (step.value === 'code') {
-      return `請輸入寄到 ${email.value} 的 ${CODE_LENGTH} 位數驗證碼，驗證碼 10 分鐘內有效。`;
+      return `請輸入寄到 ${email.value} 的 ${VERIFICATION_CODE_LENGTH} 位數驗證碼，驗證碼 10 分鐘內有效。`;
     }
     if (step.value === 'password') {
       return `請設定議案系統的登入密碼，至少 ${MIN_PASSWORD_LENGTH} 個字元。`;
@@ -200,22 +180,6 @@
     isLoading.value = false;
   };
 
-  // Pasted or autofilled codes may carry spaces or dashes; a full code is checked right away.
-  const toCodeDigits = (value: string) => value.replace(/\D/g, '').slice(0, CODE_LENGTH);
-
-  watch(code, (value, previous) => {
-    const digits = toCodeDigits(value);
-    if (digits !== value) code.value = digits;
-    // Compare digits on both sides, so the cleanup above does not trigger a second check.
-    if (
-      step.value === 'code' &&
-      digits.length === CODE_LENGTH &&
-      toCodeDigits(previous).length < CODE_LENGTH
-    ) {
-      handleCheckCode();
-    }
-  });
-
   function backToEmail() {
     errorMessage.value = '';
     noticeMessage.value = '';
@@ -277,26 +241,19 @@
       >
         <div>
           <label for="code" class="mb-1.5 block text-sm font-black text-[#12122b]">驗證碼</label>
-          <input
+          <VerificationCodeInput
             ref="codeInput"
-            type="text"
             id="code"
             v-model="code"
-            required
-            inputmode="numeric"
-            autocomplete="one-time-code"
-            :pattern="`\\d{${CODE_LENGTH}}`"
-            :maxlength="CODE_LENGTH + 4"
-            class="w-full px-4 py-2.5 text-center font-mono text-2xl tracking-[0.4em] disabled:opacity-60 sm:py-3"
-            placeholder="000000"
             :disabled="isLoading"
+            @complete="handleCheckCode"
           />
         </div>
 
         <LoadingButton
           type="submit"
           :loading="isLoading"
-          :disabled="code.length !== CODE_LENGTH"
+          :disabled="code.length !== VERIFICATION_CODE_LENGTH"
           loading-label="確認中"
           class="btn btn-primary w-full disabled:cursor-not-allowed disabled:opacity-60"
         >

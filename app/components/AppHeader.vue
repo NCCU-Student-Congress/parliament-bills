@@ -37,6 +37,15 @@
             登出
           </button>
           <NuxtLink v-else to="/login" class="auth-link"> 登入 </NuxtLink>
+          <NuxtLink
+            v-if="isAuthenticated"
+            to="/account"
+            class="account-link"
+            aria-label="帳號設定"
+            :title="userName ? `${userName}・帳號設定` : '帳號設定'"
+          >
+            <UserCircleIcon class="h-6 w-6" aria-hidden="true" />
+          </NuxtLink>
         </nav>
 
         <!-- 行動版選單按鈕 -->
@@ -125,6 +134,9 @@
               @click="closeMobileMenu"
               >前往會網 <span aria-hidden="true">↗</span></a
             >
+            <NuxtLink v-if="isAuthenticated" to="/account" @click="closeMobileMenu">
+              帳號設定
+            </NuxtLink>
             <button v-if="isAuthenticated" type="button" @click="handleLogout">登出</button>
             <NuxtLink v-else to="/login" @click="closeMobileMenu">登入</NuxtLink>
           </div>
@@ -136,11 +148,13 @@
 
 <script setup>
   import { ref, watch } from 'vue';
+  import { UserCircleIcon } from '@heroicons/vue/24/outline';
   import { EXTERNAL_LINKS } from '~/utils/constants.js';
 
   const mobileMenuOpen = ref(false);
   const isAuthenticated = ref(false);
   const isSecretariat = ref(false);
+  const userName = ref('');
   const sessionCheck = useSecretariatSessionCheck();
   const route = useRoute();
 
@@ -158,6 +172,7 @@
     }));
     isAuthenticated.value = Boolean(session.authenticated);
     isSecretariat.value = session.role === 'secretariat_admin';
+    userName.value = session.name ?? '';
     sessionCheck.value = toSessionCheck(session);
   };
 
@@ -275,6 +290,30 @@
 
   .auth-link:hover,
   .auth-link.router-link-active {
+    background: #000024;
+    color: #fff;
+    transform: translateY(-1px);
+  }
+
+  .account-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    margin-left: 0.25rem;
+    border: 2px solid #000024;
+    border-radius: 999px;
+    background: #fff;
+    color: #000024;
+    transition:
+      background-color 160ms ease,
+      color 160ms ease,
+      transform 160ms ease;
+  }
+
+  .account-link:hover,
+  .account-link.router-link-active {
     background: #000024;
     color: #fff;
     transform: translateY(-1px);

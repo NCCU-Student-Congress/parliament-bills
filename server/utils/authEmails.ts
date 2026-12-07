@@ -113,26 +113,38 @@ export function buildWelcomeEmail(options: {
   };
 }
 
+const CODE_PURPOSES = {
+  'set-password': {
+    page: '設定密碼頁面',
+    ignoreNote: '如果您沒有要求設定或重設密碼，請忽略這封信，您的密碼不會改變。',
+  },
+  'sign-in': {
+    page: '登入頁面',
+    ignoreNote: '如果您沒有要求登入，請忽略這封信；只要不提供驗證碼，他人就無法登入您的帳號。',
+  },
+};
+
 export function buildVerificationCodeEmail(options: {
   to: string;
   code: string;
   expiresInMinutes: number;
+  purpose: keyof typeof CODE_PURPOSES;
 }): EmailMessage {
   const { code, expiresInMinutes } = options;
+  const { page, ignoreNote } = CODE_PURPOSES[options.purpose];
   const subject = `${code} 是您的議案系統驗證碼`;
   const expiryNote = `驗證碼 ${expiresInMinutes} 分鐘內有效，只能使用一次。請勿將驗證碼提供給任何人。`;
-  const ignoreNote = '如果您沒有要求設定或重設密碼，請忽略這封信，您的密碼不會改變。';
 
   const text = [
     `您的議案系統驗證碼：${code}`,
     '',
-    '請在設定密碼頁面輸入這組驗證碼。',
+    `請在${page}輸入這組驗證碼。`,
     expiryNote,
     ignoreNote,
   ].join('\n');
 
   const bodyHtml = [
-    emailParagraph('請在設定密碼頁面輸入以下驗證碼：'),
+    emailParagraph(`請在${page}輸入以下驗證碼：`),
     emailCodeBox(code, '驗證碼'),
     emailParagraph(escapeHtml(expiryNote), { muted: true }),
     emailParagraph(escapeHtml(ignoreNote), { muted: true }),
