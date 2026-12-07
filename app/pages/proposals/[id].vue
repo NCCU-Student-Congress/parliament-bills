@@ -133,52 +133,12 @@
                     aria-describedby="edit-description-paragraph-help"
                     class="edit-control"
                   />
-                  <template v-else-if="field.editable === 'attachments'">
-                    <div
-                      v-for="(attachment, index) in attachmentDraft"
-                      :key="attachment.id"
-                      class="grid gap-2 rounded-lg border border-gray-200 p-3 sm:grid-cols-[1fr_2fr_auto] sm:items-end"
-                    >
-                      <label class="block">
-                        <span class="mb-1 block text-xs font-medium"
-                          >附件 {{ index + 1 }} 名稱</span
-                        >
-                        <input
-                          v-model="attachment.name"
-                          type="text"
-                          maxlength="200"
-                          class="edit-control"
-                        />
-                      </label>
-                      <label class="block">
-                        <span class="mb-1 block text-xs font-medium"
-                          >附件 {{ index + 1 }} 網址</span
-                        >
-                        <input
-                          v-model="attachment.url"
-                          maxlength="2048"
-                          type="text"
-                          inputmode="url"
-                          class="edit-control"
-                        />
-                      </label>
-                      <button
-                        type="button"
-                        class="rounded-lg border border-gray-300 px-2 py-2 hover:bg-gray-50"
-                        :aria-label="`移除附件 ${index + 1}`"
-                        @click="removeAttachment(attachment.id)"
-                      >
-                        移除
-                      </button>
-                    </div>
-                    <button
-                      type="button"
-                      class="rounded-lg border border-primary px-3 py-2 font-semibold text-primary hover:bg-primary hover:text-white"
-                      @click="addAttachment"
-                    >
-                      ＋ 新增附件
-                    </button>
-                  </template>
+                  <AttachmentEditor
+                    v-else-if="field.editable === 'attachments'"
+                    v-model="attachmentDraft"
+                    input-class="block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-gray-900"
+                    label-class="mb-1 block text-xs font-medium"
+                  />
                   <p
                     v-if="field.editable === 'description'"
                     id="edit-description-paragraph-help"
@@ -192,12 +152,17 @@
                     <a
                       v-for="(attachment, index) in bill.attachments"
                       :key="attachment.id ?? index"
-                      :href="normalizeUrl(attachment.url)"
+                      :href="attachment.file ? attachment.url : normalizeUrl(attachment.url)"
                       target="_blank"
                       rel="noopener noreferrer"
                       class="block break-all text-primary-600 hover:underline"
                     >
                       {{ attachment.name }}
+                      <span v-if="attachment.file" class="text-sm text-gray-500">
+                        （{{ getFileExtension(attachment.file.fileName).toUpperCase() }}，{{
+                          formatFileSize(attachment.file.size)
+                        }}）
+                      </span>
                     </a>
                   </template>
                   <span v-else>無</span>
@@ -329,16 +294,16 @@
   import { computed, ref } from 'vue';
   import { createError, useFetch, useRoute } from '#app';
   import { CheckIcon, PencilIcon, XMarkIcon } from '@heroicons/vue/24/outline';
-  import type {
-    Bill,
-    Committee,
-    ProposalAttachmentInput,
-    ProposalEditableField,
-    Session,
-  } from '~~/shared/types/bill';
+  import type { Bill, Committee, ProposalEditableField, Session } from '~~/shared/types/bill';
   import { proposalTypeLabels } from '~~/shared/types/bill';
   import { formatTermLabel } from '~~/shared/utils/term';
   import { normalizeAttachmentUrl } from '~~/shared/utils/attachment';
+  import { formatFileSize, getFileExtension } from '~~/shared/utils/attachmentFile';
+  import {
+    attachmentRowsFromProposal,
+    attachmentRowsToInput,
+    type AttachmentRow,
+  } from '~/utils/attachmentRows';
   import { vAutoResize } from '~/utils/autoResizeTextarea';
 
   interface DisplayField {
@@ -346,10 +311,6 @@
     key: string;
     editable?: ProposalEditableField;
     multiline?: boolean;
-  }
-
-  interface AttachmentDraft extends ProposalAttachmentInput {
-    id: number;
   }
 
   const route = useRoute();
@@ -388,11 +349,10 @@
   const committees = computed(() => committeesData.value ?? []);
   const editingField = ref<ProposalEditableField | null>(null);
   const draftValue = ref('');
-  const attachmentDraft = ref<AttachmentDraft[]>([]);
+  const attachmentDraft = ref<AttachmentRow[]>([]);
   const isSaving = ref(false);
   const isDeleting = ref(false);
   const actionError = ref('');
-  let nextAttachmentId = 1;
 
   onMounted(() => {
     refreshSession();
@@ -517,12 +477,7 @@
           field === 'subject' ? bill.value.subjectTemplate : bill.value.descriptionTemplate;
         break;
       case 'attachments':
-        attachmentDraft.value = bill.value.attachments.map((attachment, index) => ({
-          id: index + 1,
-          name: attachment.name,
-          url: attachment.url,
-        }));
-        nextAttachmentId = attachmentDraft.value.length + 1;
+        attachmentDraft.value = attachmentRowsFromProposal(bill.value.attachments);
         break;
     }
   }
@@ -534,30 +489,6 @@
     actionError.value = '';
   }
 
-  function addAttachment() {
-    attachmentDraft.value.push({ id: nextAttachmentId++, name: '', url: '' });
-  }
-
-  function removeAttachment(id: number) {
-    attachmentDraft.value = attachmentDraft.value.filter((attachment) => attachment.id !== id);
-  }
-
-  function attachmentValue(): ProposalAttachmentInput[] {
-    const attachments: ProposalAttachmentInput[] = [];
-    for (const [index, attachment] of attachmentDraft.value.entries()) {
-      const name = attachment.name.trim();
-      const rawUrl = attachment.url.trim();
-      if (!name && !rawUrl) continue;
-
-      const url = normalizeAttachmentUrl(rawUrl);
-      if (!name || !url) {
-        throw new Error(`附件 ${index + 1} 需要名稱與有效網址`);
-      }
-      attachments.push({ name, url });
-    }
-    return attachments;
-  }
-
   async function saveField() {
     if (!bill.value || !editingField.value || !isSecretariat.value) return;
 
@@ -567,7 +498,7 @@
     try {
       const field = editingField.value;
       let value: unknown = draftValue.value;
-      if (field === 'attachments') value = attachmentValue();
+      if (field === 'attachments') value = attachmentRowsToInput(attachmentDraft.value);
       if (field === 'session') value = Number(draftValue.value);
       if (field === 'committeeId') {
         value = draftValue.value === '' ? null : Number(draftValue.value);

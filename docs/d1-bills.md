@@ -41,6 +41,7 @@ It creates:
 - `proposals`
 - `proposal_meetings`
 - `proposal_attachments`
+- `attachment_files`
 - `proposal_cosponsors`
 - `meeting_agenda_entries`
 - `meeting_proposal_decisions`
@@ -60,7 +61,9 @@ It creates:
 - Meeting locations are optional plain text stored on `meetings.location`.
 - Proposals do not store a deadline snapshot.
 - User committee membership is stored in `user_committees`; the API still uses `committeeIds` arrays.
-- Attachments are separate link records with a required display name and URL.
+- Attachments are separate records with a required display name and either a URL or an uploaded
+  file. Uploaded files are stored in the R2 bucket `parliament-bills` (binding `BUCKET`) under
+  `attachments/<key>`; `attachment_files` holds their name, type and size.
 - Each row in `proposal_cosponsors` is a completed signature. The system has no invitation state.
 - Legislators can cosign any other proposer's unscheduled discussion or election proposal,
   regardless of committee or session. Reports cannot be cosigned. Assigning a meeting closes
@@ -178,15 +181,31 @@ also deletes its attachments and cosponsors through the existing foreign keys.
   proposedAt?: string;
   subject: string;
   description?: string;
-  attachments?: Array<{ name: string; url: string }>;
+  attachments?: Array<{ name: string; url: string } | { name: string; fileKey: string }>;
 }
 ```
 
 The proposal form sends `proposedAt` as a date selected by the user and displays proposal dates without a time of day. Existing timestamp values remain readable.
 Both legislators and secretariat users can select any proposal type. The form defaults to `discussion`.
-Attachment rows are optional. Each non-empty row requires a name and an HTTP(S) URL; a missing
-scheme is saved with `https://`. File attachment payloads are rejected.
-It shows the current proposer from `GET /api/secretariat/session`, which the `auth` middleware
+Attachment rows are optional. Each row requires a name and exactly one of `url` or `fileKey`. A URL
+must be HTTP(S); a missing scheme is saved with `https://`. Responses include `file` (key, file
+name, content type, size) for uploaded files, whose `url` is the download path `/files/<key>`.
+
+Files are uploaded first, then referenced by key:
+
+- `POST /api/attachments` (logged-in legislators and secretariat) takes `multipart/form-data` with
+  a single `file` part and returns `{ key, fileName, contentType, size }`. Files may be up to
+  20 MB and must be PDF, doc/docx, xls/xlsx, ppt/pptx, odt/ods/odp, PNG, JPEG, WebP, TXT or CSV.
+  The type comes from the extension and must match the file's leading bytes; SVG and HTML are
+  never accepted.
+- A proposal may attach a `fileKey` that its submitter uploaded within the last day and that no
+  proposal uses yet. Editing attachments may also keep the proposal's existing files.
+- `GET /files/:key` serves a file only once it is attached to a proposal. PDFs and images open
+  inline; other types download. Responses carry `nosniff` and a CSP that blocks scripts.
+- Files dropped from a proposal, or belonging to a deleted proposal, are removed from D1 and R2.
+  Uploads never attached are swept two days after upload, during later uploads.
+
+The form shows the current proposer from `GET /api/secretariat/session`, which the `auth` middleware
 has already loaded.
 `POST /api/bills` rejects `cosponsorIds`; each legislator must cosign from `/cosign` themselves.
 Cosigning is idempotent, and the UI shows `已連署` after signing. There is no self-service withdrawal.

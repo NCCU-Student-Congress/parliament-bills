@@ -12,6 +12,11 @@ database_name = "parliament-bills"
 database_id = "4cff2eda-305f-4299-8c7d-93ff6969e19a"
 migrations_dir = "migrations"
 
+# Shared by every feature; each one keeps its objects under its own key prefix.
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "parliament-bills"
+
 [vars]
 # Public Turnstile site key for the secretariat login form. TURNSTILE_SECRET is a Worker secret.
 NUXT_PUBLIC_TURNSTILE_SITE_KEY = "0x4AAAAAAF_n0y8PHsY2ArVJ"

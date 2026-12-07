@@ -131,63 +131,11 @@
 
       <section aria-labelledby="attachments-heading" class="space-y-3">
         <div>
-          <h2 id="attachments-heading" class="text-sm font-medium text-gray-700">附件連結</h2>
-          <p class="mt-1 text-sm text-gray-500">如有附件，請填寫名稱與連結。</p>
+          <h2 id="attachments-heading" class="text-sm font-medium text-gray-700">附件</h2>
+          <p class="mt-1 text-sm text-gray-500">如有附件，可貼上連結或上傳檔案。</p>
         </div>
 
-        <div
-          v-for="(attachment, index) in attachmentRows"
-          :key="attachment.id"
-          class="rounded-lg border border-gray-200 p-4"
-        >
-          <div class="grid gap-3 md:grid-cols-[1fr_2fr_auto] md:items-end">
-            <label class="block">
-              <span class="mb-1 block text-sm font-medium text-gray-700"
-                >附件 {{ index + 1 }} 名稱</span
-              >
-              <input
-                v-model="attachment.name"
-                maxlength="200"
-                type="text"
-                class="form-input"
-                placeholder="例如：議案附件"
-              />
-            </label>
-            <label class="block">
-              <span class="mb-1 block text-sm font-medium text-gray-700"
-                >附件 {{ index + 1 }} 網址</span
-              >
-              <input
-                v-model="attachment.url"
-                maxlength="2048"
-                type="text"
-                inputmode="url"
-                class="form-input"
-                placeholder="https://example.com/document"
-                @blur="normalizeAttachmentRow(attachment)"
-              />
-            </label>
-            <button
-              type="button"
-              class="rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"
-              :aria-label="`移除附件 ${index + 1}`"
-              @click="removeAttachmentRow(attachment.id)"
-            >
-              移除
-            </button>
-          </div>
-          <p v-if="attachmentErrors[attachment.id]" class="mt-2 text-sm text-red-700" role="alert">
-            {{ attachmentErrors[attachment.id] }}
-          </p>
-        </div>
-
-        <button
-          type="button"
-          class="inline-flex items-center rounded-lg border border-primary px-3 py-2 text-sm font-semibold text-primary hover:bg-primary hover:text-white"
-          @click="addAttachmentRow"
-        >
-          ＋ 新增附件
-        </button>
+        <AttachmentEditor v-model="attachmentRows" />
       </section>
 
       <div
@@ -212,7 +160,7 @@
           type="submit"
           :loading="isSubmitting"
           loading-label="寫入提案中"
-          :disabled="!proposer"
+          :disabled="!proposer || isUploadingAttachments"
           class="inline-flex items-center rounded-lg bg-primary px-4 py-2 text-white transition-colors hover:bg-primary-600 disabled:cursor-not-allowed disabled:opacity-60"
         >
           送出提案
@@ -231,17 +179,10 @@
 <script setup lang="ts">
   import { computed, nextTick, reactive, ref } from 'vue';
   import { parseTermCode, getCurrentTerm } from '~~/shared/utils/term';
-  import { normalizeAttachmentUrl } from '~~/shared/utils/attachment';
   import { COSPONSOR_COUNT_TOKEN } from '~~/shared/utils/proposalText';
   import { vAutoResize } from '~/utils/autoResizeTextarea';
-  import type {
-    Bill,
-    Committee,
-    ProposalAttachmentInput,
-    ProposalInput,
-    ProposalType,
-    Session,
-  } from '~~/shared/types/bill';
+  import { attachmentRowsToInput, createAttachmentRow } from '~/utils/attachmentRows';
+  import type { Bill, Committee, ProposalInput, ProposalType, Session } from '~~/shared/types/bill';
   import { proposalTypes, proposalTypeLabels } from '~~/shared/types/bill';
 
   definePageMeta({
@@ -256,10 +197,6 @@
     proposedAt: string;
     subject: string;
     description: string;
-  }
-
-  interface AttachmentRowInput extends ProposalAttachmentInput {
-    id: number;
   }
 
   const localToday = new Date().toLocaleDateString('en-CA', {
@@ -297,9 +234,8 @@
     input.setSelectionRange(cursor, cursor);
   }
 
-  const attachmentRows = ref<AttachmentRowInput[]>([{ id: 0, name: '', url: '' }]);
-  const attachmentErrors = ref<Record<number, string>>({});
-  let nextAttachmentId = 1;
+  const attachmentRows = ref([createAttachmentRow()]);
+  const isUploadingAttachments = computed(() => attachmentRows.value.some((row) => row.uploading));
   const isSubmitting = ref(false);
   const errorMessage = ref('');
   const savedBill = ref<Bill | null>(null);
@@ -332,20 +268,6 @@
     return `/proposals/${savedBill.value.id}`;
   });
 
-  function addAttachmentRow() {
-    attachmentRows.value.push({ id: nextAttachmentId++, name: '', url: '' });
-  }
-
-  function removeAttachmentRow(id: number) {
-    attachmentRows.value = attachmentRows.value.filter((row) => row.id !== id);
-    delete attachmentErrors.value[id];
-  }
-
-  function normalizeAttachmentRow(row: AttachmentRowInput) {
-    const url = normalizeAttachmentUrl(row.url);
-    if (url) row.url = url;
-  }
-
   function buildPayload(): Omit<ProposalInput, 'proposerId'> {
     const session = parseTermCode(form.session);
 
@@ -353,25 +275,7 @@
       throw new Error('會期格式錯誤');
     }
 
-    attachmentErrors.value = {};
-    const attachments: ProposalAttachmentInput[] = [];
-    for (const [index, row] of attachmentRows.value.entries()) {
-      const name = row.name.trim();
-      const rawUrl = row.url.trim();
-      if (!name && !rawUrl) continue;
-
-      const url = normalizeAttachmentUrl(rawUrl);
-      if (!name || !url) {
-        attachmentErrors.value[row.id] = `附件 ${index + 1} 需要名稱與有效網址`;
-        continue;
-      }
-
-      attachments.push({ name, url });
-    }
-
-    if (Object.keys(attachmentErrors.value).length) {
-      throw new Error('請檢查附件欄位');
-    }
+    const attachments = attachmentRowsToInput(attachmentRows.value);
 
     return {
       proposalType: form.proposalType,

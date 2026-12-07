@@ -26,7 +26,11 @@ supported.
 - `proposal_meetings` links a proposal to zero or more meetings. The application requires matching
   session and committee on both sides. A meeting with assigned proposals must be unscheduled before
   deletion.
-- `proposal_attachments` stores named URLs; a URL can occur only once per proposal.
+- `proposal_attachments` stores a named URL or a named uploaded file (`file_key`), never both. A
+  URL can occur only once per proposal, and a file belongs to at most one attachment.
+- `attachment_files` describes each file uploaded to R2 under `attachments/<key>`: original name,
+  content type, size and uploader. A row no attachment references is a recent upload awaiting
+  its proposal, or is about to be removed.
 - `proposal_cosponsors` stores one completed signature per proposal and user. `signed_at` records
   self-service signatures and may be null for historical signatures with no known date. Users sign
   themselves; there is no invitation or pending state.

@@ -81,18 +81,25 @@ export interface ProposalMeeting {
   location: string;
 }
 
+export interface ProposalAttachmentFile {
+  key: string;
+  fileName: string;
+  contentType: string;
+  size: number;
+}
+
 export interface ProposalAttachment {
   id?: number;
   proposalId?: number;
   name: string;
+  // An uploaded file's URL is its download path on this site.
   url: string;
+  file: ProposalAttachmentFile | null;
   createdAt?: string;
 }
 
-export interface ProposalAttachmentInput {
-  name: string;
-  url: string;
-}
+export type ProposalAttachmentInput =
+  { name: string; url: string } | { name: string; fileKey: string };
 
 export interface ProposalCosponsor {
   proposalId?: number;
