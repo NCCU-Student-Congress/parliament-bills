@@ -19,7 +19,7 @@ export default defineEventHandler(async (event) => {
   // The whole body is read into memory, so its size must be known and checked before reading it.
   // Browsers always send Content-Length for a FormData upload.
   const contentLength = Number(getRequestHeader(event, 'content-length'));
-  if (!contentLength) {
+  if (!Number.isFinite(contentLength) || contentLength <= 0) {
     throw createError({
       statusCode: 411,
       statusMessage: 'Length Required',
