@@ -379,15 +379,7 @@
               type="submit"
               :disabled="isSubmitting"
             >
-              {{ editingUserId === null ? '新增議員' : '儲存議員' }}
-            </button>
-            <button
-              v-if="editingUserId !== null"
-              class="btn btn-secondary"
-              type="button"
-              @click="resetUserForm"
-            >
-              取消
+              新增議員
             </button>
           </div>
         </form>
@@ -492,6 +484,56 @@
           </table>
         </div>
       </section>
+
+      <dialog
+        ref="userEditDialog"
+        class="edit-dialog"
+        aria-labelledby="user-edit-title"
+        @close="onUserEditClose"
+      >
+        <form class="form-grid" @submit="submitUserEdit">
+          <h1 id="user-edit-title" class="section-title md:col-span-2">編輯議員</h1>
+          <p v-if="userEditError" class="dialog-error md:col-span-2" role="alert">
+            {{ userEditError }}
+          </p>
+          <label class="field">
+            <span>姓名</span>
+            <input v-model="userEditForm.name" required autofocus class="control" />
+          </label>
+          <label class="field">
+            <span>Email</span>
+            <input v-model="userEditForm.email" required type="email" class="control" />
+          </label>
+          <fieldset class="field md:col-span-2">
+            <legend>所屬委員會（可複選）</legend>
+            <div class="checkbox-list">
+              <label v-for="committee in committees" :key="committee.id" class="checkbox-option">
+                <input
+                  v-model="userEditForm.committeeIds"
+                  type="checkbox"
+                  :value="String(committee.id)"
+                />
+                {{ committee.name }}
+              </label>
+              <span v-if="!committeesLoading && committees.length === 0" class="checkbox-empty"
+                >尚無委員會</span
+              >
+            </div>
+          </fieldset>
+          <div class="form-actions md:col-span-2">
+            <button
+              class="btn btn-primary w-28 justify-center"
+              type="submit"
+              :disabled="isSubmitting"
+            >
+              儲存議員
+            </button>
+            <button class="btn btn-secondary" type="submit" formmethod="dialog" formnovalidate>
+              取消
+            </button>
+          </div>
+        </form>
+      </dialog>
     </div>
 
     <div
@@ -839,6 +881,8 @@
   const editingCommitteeId = ref<number | null>(null);
   const editingAgencyId = ref<number | null>(null);
   const editingUserId = ref<number | null>(null);
+  const userEditDialog = ref<HTMLDialogElement | null>(null);
+  const userEditError = ref('');
   const editingMeetingId = ref<number | null>(null);
   const billMeetingSelection = reactive<Record<number, number[]>>({});
   const scheduleStatus = reactive<
@@ -849,6 +893,12 @@
   const agencyForm = reactive({ name: '', email: '' });
 
   const userForm = reactive({
+    name: '',
+    email: '',
+    committeeIds: [] as string[],
+  });
+
+  const userEditForm = reactive({
     name: '',
     email: '',
     committeeIds: [] as string[],
@@ -1071,18 +1121,50 @@
       email: userForm.email.trim(),
       committeeIds: userForm.committeeIds.map(Number),
     };
-    const url = editingUserId.value === null ? '/api/users' : `/api/users/${editingUserId.value}`;
-    const method = editingUserId.value === null ? 'POST' : 'PUT';
-    const result = await requestJson<User & { welcomeEmailFailed?: boolean }>(url, method, payload);
+    const result = await requestJson<User & { welcomeEmailFailed?: boolean }>(
+      '/api/users',
+      'POST',
+      payload,
+    );
     if (!result) return;
 
     resetUserForm();
     if (result.welcomeEmailFailed) {
       errorMessage.value = '已新增議員，但歡迎信寄送失敗，請稍後在議員名單重寄。';
     } else {
-      notice.value = method === 'POST' ? '已新增議員並寄出歡迎信' : '已更新議員';
+      notice.value = '已新增議員並寄出歡迎信';
     }
     await refreshAll();
+  }
+
+  // 取消 submits with formmethod="dialog", which closes the dialog natively; only 儲存 saves.
+  async function submitUserEdit(event: Event) {
+    const submitter = (event as SubmitEvent).submitter as HTMLButtonElement | null;
+    if (submitter?.formMethod === 'dialog') return;
+    event.preventDefault();
+    if (editingUserId.value === null) return;
+
+    const payload = {
+      name: userEditForm.name.trim(),
+      email: userEditForm.email.trim(),
+      committeeIds: userEditForm.committeeIds.map(Number),
+    };
+    const result = await requestJson<User>(`/api/users/${editingUserId.value}`, 'PUT', payload);
+    if (!result) {
+      // The page banner sits behind the modal, so the error is shown inside it instead.
+      userEditError.value = errorMessage.value;
+      errorMessage.value = '';
+      return;
+    }
+
+    userEditDialog.value?.close();
+    notice.value = '已更新議員';
+    await refreshAll();
+  }
+
+  function onUserEditClose() {
+    editingUserId.value = null;
+    userEditError.value = '';
   }
 
   async function submitBulkUsers() {
@@ -1156,9 +1238,11 @@
 
   function editUser(user: User) {
     editingUserId.value = user.id;
-    userForm.name = user.name;
-    userForm.email = user.email;
-    userForm.committeeIds = user.committeeIds.map(String);
+    userEditForm.name = user.name;
+    userEditForm.email = user.email;
+    userEditForm.committeeIds = user.committeeIds.map(String);
+    userEditError.value = '';
+    userEditDialog.value?.showModal();
   }
 
   async function editMeeting(meeting: Meeting) {
@@ -1198,7 +1282,6 @@
   function clearEditingState(type: ResourceType, id: number) {
     if (type === 'committees' && editingCommitteeId.value === id) resetCommitteeForm();
     if (type === 'agencies' && editingAgencyId.value === id) resetAgencyForm();
-    if (type === 'users' && editingUserId.value === id) resetUserForm();
     if (type === 'meetings' && editingMeetingId.value === id) resetMeetingForm();
   }
 
@@ -1214,7 +1297,6 @@
   }
 
   function resetUserForm() {
-    editingUserId.value = null;
     userForm.name = '';
     userForm.email = '';
     userForm.committeeIds = [];
@@ -1532,6 +1614,36 @@
     color: #12122b;
     font-size: 1.25rem;
     font-weight: 900;
+  }
+
+  .edit-dialog {
+    inline-size: min(48rem, 100% - 2rem);
+    max-block-size: calc(100dvb - 2rem);
+    border: 0;
+    border-radius: 12px;
+    padding: 1.5rem;
+    color: #12122b;
+  }
+
+  /* Keeps scrolling inside the dialog or over its backdrop from moving the page behind it. */
+  .edit-dialog:modal {
+    overscroll-behavior: contain;
+  }
+
+  .edit-dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background: rgb(18 18 43 / 0.45);
+  }
+
+  .dialog-error {
+    border: 1px solid #fecaca;
+    border-radius: 8px;
+    background: #fef2f2;
+    padding: 0.75rem 1rem;
+    color: #b91c1c;
+    font-size: 0.875rem;
+    font-weight: 700;
   }
 
   .form-grid {
