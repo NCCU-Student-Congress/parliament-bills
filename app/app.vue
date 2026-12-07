@@ -42,6 +42,9 @@
   /* Keep focused fields and in-page targets clear of the 4rem sticky header. */
   html {
     scroll-padding-top: 5rem;
+    /* Reserve the scrollbar's space so pages don't shift, without drawing an empty track on pages
+       that fit on screen. */
+    scrollbar-gutter: stable;
   }
 
   body {
@@ -50,7 +53,6 @@
     background: var(--sc-page-bg);
     font-family:
       -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-    overflow-y: scroll;
   }
 
   a {

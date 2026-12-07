@@ -1,8 +1,8 @@
 <template>
-  <div>
-    <section class="grid gap-4 lg:grid-cols-[1.15fr_0.85fr] lg:gap-6">
+  <div class="lg:flex lg:flex-1 lg:flex-col">
+    <section class="grid gap-4 lg:grid-cols-[1.15fr_0.85fr]">
       <div
-        class="flex flex-col gap-5 rounded-xl border border-[#dcdce2] bg-white p-6 shadow-[0_10px_40px_rgba(0,0,36,0.06)] sm:flex-row lg:py-5 sm:items-center sm:justify-between"
+        class="flex flex-col gap-5 rounded-xl border border-[#dcdce2] bg-white p-6 shadow-[0_10px_40px_rgba(0,0,36,0.06)] sm:flex-row sm:items-center sm:justify-between lg:py-4"
       >
         <div class="min-w-0">
           <h1 class="text-3xl font-black leading-tight text-[#12122b] sm:text-4xl">
@@ -24,7 +24,7 @@
         <div
           v-for="tile in statTiles"
           :key="tile.label"
-          class="flex min-w-0 flex-col-reverse justify-center gap-1 px-3 py-5 sm:px-6"
+          class="flex min-w-0 flex-col-reverse justify-center gap-1 px-3 py-5 sm:px-6 lg:py-4"
         >
           <dt class="text-sm font-bold text-white/65">{{ tile.label }}</dt>
           <dd class="whitespace-nowrap text-2xl font-black sm:text-4xl">{{ tile.value }}</dd>
@@ -32,7 +32,7 @@
       </dl>
     </section>
 
-    <MeetingCalendar class="mt-4 lg:mt-6" :meetings="meetings ?? []" :pending="meetingsPending" />
+    <MeetingCalendar class="mt-4 lg:flex-1" :meetings="meetings ?? []" :pending="meetingsPending" />
 
     <!-- 統計資訊 (維護中) -->
     <!-- <div class="mt-12 bg-gray-50 rounded-lg p-8">
@@ -62,6 +62,9 @@
 <script setup>
   import { SITE_URL } from '~~/shared/utils/seo';
   import { SITE_CONFIG } from '~/utils/constants.js';
+
+  // On computer screens the home page fills exactly one screen; see app/layouts/default.vue.
+  definePageMeta({ fillViewport: true });
 
   usePublicSeo(SITE_CONFIG.name, '查詢國立政治大學學生議會各會期、會議與已排案議案資料。', '/');
   useHead({
