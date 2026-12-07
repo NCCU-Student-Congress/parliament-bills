@@ -39,6 +39,11 @@
       </aside>
     </section>
 
+    <section class="mt-8" aria-labelledby="calendar-heading">
+      <h2 id="calendar-heading" class="mb-4 text-2xl font-black text-[#12122b]">會議日曆</h2>
+      <MeetingCalendar :meetings="meetings ?? []" :pending="meetingsPending" />
+    </section>
+
     <!-- 統計資訊 (維護中) -->
     <!-- <div class="mt-12 bg-gray-50 rounded-lg p-8">
       <h2 class="text-2xl font-bold text-gray-900 mb-6 text-center">
@@ -82,6 +87,10 @@
       },
     ],
   });
+
+  // A failed meeting load leaves the calendar empty instead of failing the home page.
+  const { data: meetings, pending: meetingsPending } =
+    await usePrefetchableFetch('/api/meetings/scheduled');
 
   // 統計資料
   const stats = ref({
