@@ -6,5 +6,9 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Bad Request', message: '無效的議案索引' });
   }
 
-  return useBillService(event).deleteBill(id);
+  const billService = useBillService(event);
+  const fileKeys = await billService.listProposalFileKeys(id);
+  const result = await billService.deleteBill(id);
+  await releaseAttachmentFiles(event, fileKeys);
+  return result;
 });

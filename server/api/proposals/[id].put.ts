@@ -1,5 +1,5 @@
 export default defineEventHandler(async (event) => {
-  await requireRole(event, ['secretariat_admin']);
+  const session = await requireRole(event, ['secretariat_admin']);
 
   const id = Number(getRouterParam(event, 'id'));
   if (!Number.isInteger(id) || id <= 0) {
@@ -21,5 +21,11 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  return useBillService(event).updateBill(id, body.field, body.value);
+  const billService = useBillService(event);
+  const previousFileKeys =
+    body.field === 'attachments' ? await billService.listProposalFileKeys(id) : [];
+  const updated = await billService.updateBill(id, body.field, body.value, session.userId);
+  // Files still attached are kept; only the ones this edit dropped are released.
+  await releaseAttachmentFiles(event, previousFileKeys);
+  return updated;
 });

@@ -5,6 +5,7 @@ import type {
   ProposalMeeting,
   Proposal,
   ProposalAttachment,
+  ProposalAttachmentFile,
   ProposalAttachmentInput,
   ProposalCosponsor,
   ProposalInput,
@@ -18,6 +19,7 @@ import type { PermissionRole } from '../../shared/types/auth';
 import { isPermissionRole } from '../../shared/types/auth';
 import { getCurrentTerm, getEarliestTerm, parseTermCode } from '../../shared/utils/term';
 import { normalizeAttachmentUrl } from '../../shared/utils/attachment';
+import { attachmentFileUrl, isAttachmentFileKey } from '../../shared/utils/attachmentFile';
 import { renderProposalText } from '../../shared/utils/proposalText';
 import type { D1Database, D1PreparedStatement } from './d1';
 
@@ -79,8 +81,19 @@ interface AttachmentRow {
   id: number;
   proposal_id: number;
   name: string;
-  url: string;
+  url: string | null;
+  file_key: string | null;
+  file_name: string | null;
+  content_type: string | null;
+  size: number | null;
   created_at: string;
+}
+
+export interface AttachmentFileRow {
+  key: string;
+  file_name: string;
+  content_type: string;
+  size: number;
 }
 
 interface ProposalMeetingRow {
@@ -144,6 +157,10 @@ const MAX_DESCRIPTION_LENGTH = 20000;
 const MAX_ATTACHMENTS = 20;
 const MAX_ATTACHMENT_NAME_LENGTH = 200;
 const MAX_ATTACHMENT_URL_LENGTH = 2048;
+// An upload must be attached within this window. Unattached uploads are swept only after the longer
+// one, so a file that passed the check cannot disappear before its attachment row is written.
+const ATTACHABLE_UPLOAD_AGE = '-1 day';
+const STALE_UPLOAD_AGE = '-2 days';
 
 function assertMaxLength(value: string, max: number, label: string): void {
   if (value.length > max) {
@@ -318,11 +335,20 @@ function rowToMeeting(row: MeetingRow): Meeting {
 }
 
 function rowToAttachment(row: AttachmentRow): ProposalAttachment {
+  const file: ProposalAttachmentFile | null = row.file_key
+    ? {
+        key: row.file_key,
+        fileName: row.file_name ?? '',
+        contentType: row.content_type ?? '',
+        size: row.size ?? 0,
+      }
+    : null;
   return {
     id: row.id,
     proposalId: row.proposal_id,
     name: row.name,
-    url: row.url,
+    url: file ? attachmentFileUrl(file.key) : (row.url ?? ''),
+    file,
     createdAt: row.created_at,
   };
 }
@@ -363,6 +389,27 @@ function rowToProposal(
   };
 }
 
+function attachmentFileKeys(attachments: ProposalAttachmentInput[]): string[] {
+  return attachments.flatMap((attachment) => ('fileKey' in attachment ? [attachment.fileKey] : []));
+}
+
+function insertAttachmentStatement(
+  db: D1Database,
+  proposalId: number,
+  attachment: ProposalAttachmentInput,
+) {
+  return db
+    .prepare(
+      'INSERT INTO proposal_attachments (proposal_id, name, url, file_key) VALUES (?, ?, ?, ?)',
+    )
+    .bind(
+      proposalId,
+      attachment.name,
+      'url' in attachment ? attachment.url : null,
+      'fileKey' in attachment ? attachment.fileKey : null,
+    );
+}
+
 function normalizeAttachments(value: unknown): ProposalAttachmentInput[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) {
@@ -377,12 +424,14 @@ function normalizeAttachments(value: unknown): ProposalAttachmentInput[] {
     });
   }
 
-  const attachments = value.map((item, index) => {
+  const attachments = value.map((item: unknown, index): ProposalAttachmentInput => {
+    const record = item as Record<string, unknown>;
+    const keys =
+      item && typeof item === 'object' && !Array.isArray(item) ? Object.keys(record) : [];
     if (
-      !item ||
-      typeof item !== 'object' ||
-      Array.isArray(item) ||
-      Object.keys(item).some((key) => key !== 'name' && key !== 'url')
+      !keys.length ||
+      keys.includes('url') === keys.includes('fileKey') ||
+      keys.some((key) => key !== 'name' && key !== 'url' && key !== 'fileKey')
     ) {
       throw createError({
         statusCode: 400,
@@ -391,8 +440,20 @@ function normalizeAttachments(value: unknown): ProposalAttachmentInput[] {
       });
     }
 
-    const name = cleanString(item.name);
-    const url = normalizeAttachmentUrl(item.url);
+    const name = cleanString(record.name);
+    if (keys.includes('fileKey')) {
+      if (!name || !isAttachmentFileKey(record.fileKey)) {
+        throw createError({
+          statusCode: 400,
+          statusMessage: 'Bad Request',
+          message: `附件 ${index + 1} 需要名稱與有效檔案`,
+        });
+      }
+      assertMaxLength(name, MAX_ATTACHMENT_NAME_LENGTH, `附件 ${index + 1} 名稱`);
+      return { name, fileKey: record.fileKey };
+    }
+
+    const url = normalizeAttachmentUrl(record.url);
     if (!name || !url) {
       throw createError({
         statusCode: 400,
@@ -405,11 +466,20 @@ function normalizeAttachments(value: unknown): ProposalAttachmentInput[] {
 
     return { name, url };
   });
-  if (new Set(attachments.map((attachment) => attachment.url)).size !== attachments.length) {
+  const urls = attachments.flatMap((attachment) => ('url' in attachment ? [attachment.url] : []));
+  if (new Set(urls).size !== urls.length) {
     throw createError({
       statusCode: 400,
       statusMessage: 'Bad Request',
       message: '附件網址不可重複',
+    });
+  }
+  const fileKeys = attachmentFileKeys(attachments);
+  if (new Set(fileKeys).size !== fileKeys.length) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: 'Bad Request',
+      message: '附件檔案不可重複',
     });
   }
   return attachments;
@@ -443,10 +513,20 @@ function groupByProposal<Row extends { proposal_id: number }, Item>(
 function attachmentsStatement(db: D1Database, ids: ProposalIdSource) {
   return bindValues(
     db.prepare(
-      `SELECT id, proposal_id, name, url, created_at
+      `SELECT
+         proposal_attachments.id,
+         proposal_attachments.proposal_id,
+         proposal_attachments.name,
+         proposal_attachments.url,
+         proposal_attachments.file_key,
+         attachment_files.file_name,
+         attachment_files.content_type,
+         attachment_files.size,
+         proposal_attachments.created_at
        FROM proposal_attachments
-       WHERE proposal_id IN (${ids.sql})
-       ORDER BY id ASC`,
+       LEFT JOIN attachment_files ON attachment_files.key = proposal_attachments.file_key
+       WHERE proposal_attachments.proposal_id IN (${ids.sql})
+       ORDER BY proposal_attachments.id ASC`,
     ),
     ids.values,
   );
@@ -1266,6 +1346,112 @@ export function createProposalRepository(db: D1Database) {
     return meetings.map((meeting) => ({ ...meeting, proposalCount: counts.get(meeting.id) ?? 0 }));
   };
 
+  // A file may be kept on the proposal that already has it, or newly attached by the person who
+  // uploaded it while the upload is fresh and unclaimed.
+  const assertAttachableFiles = async (
+    keys: string[],
+    userId: number,
+    proposalId: number | null,
+  ) => {
+    if (!keys.length) return;
+    const placeholders = keys.map(() => '?').join(', ');
+    const { results = [] } = await db
+      .prepare(
+        `SELECT attachment_files.key
+         FROM attachment_files
+         LEFT JOIN proposal_attachments
+           ON proposal_attachments.file_key = attachment_files.key
+         WHERE attachment_files.key IN (${placeholders})
+           AND (
+             proposal_attachments.proposal_id = ?
+             OR (
+               proposal_attachments.id IS NULL
+               AND attachment_files.uploaded_by = ?
+               AND attachment_files.created_at > datetime('now', ?)
+             )
+           )`,
+      )
+      .bind(...keys, proposalId ?? 0, userId, ATTACHABLE_UPLOAD_AGE)
+      .all<{ key: string }>();
+
+    if (results.length !== keys.length) {
+      throw createError({
+        statusCode: 400,
+        statusMessage: 'Bad Request',
+        message: '附件檔案無效或已過期，請重新上傳',
+      });
+    }
+  };
+
+  const createAttachmentFile = async (file: AttachmentFileRow & { uploadedBy: number }) => {
+    await db
+      .prepare(
+        `INSERT INTO attachment_files (key, file_name, content_type, size, uploaded_by)
+         VALUES (?, ?, ?, ?, ?)`,
+      )
+      .bind(file.key, file.file_name, file.content_type, file.size, file.uploadedBy)
+      .run();
+  };
+
+  // Only files attached to a proposal are public; fresh uploads stay unreachable until then.
+  const getAttachedFile = (key: string) =>
+    db
+      .prepare(
+        `SELECT attachment_files.key, attachment_files.file_name,
+                attachment_files.content_type, attachment_files.size
+         FROM attachment_files
+         INNER JOIN proposal_attachments ON proposal_attachments.file_key = attachment_files.key
+         WHERE attachment_files.key = ?`,
+      )
+      .bind(key)
+      .first<AttachmentFileRow>();
+
+  const listProposalFileKeys = async (proposalId: number) => {
+    const { results = [] } = await db
+      .prepare(
+        'SELECT file_key FROM proposal_attachments WHERE proposal_id = ? AND file_key IS NOT NULL',
+      )
+      .bind(proposalId)
+      .all<{ file_key: string }>();
+    return results.map((row) => row.file_key);
+  };
+
+  const UNREFERENCED_FILE = `NOT EXISTS (
+    SELECT 1 FROM proposal_attachments WHERE proposal_attachments.file_key = attachment_files.key
+  )`;
+
+  // Deletes the rows of these files that no attachment uses and returns their keys, so the caller
+  // can delete the same objects from R2.
+  const releaseAttachmentFiles = async (keys: string[]) => {
+    if (!keys.length) return [];
+    const placeholders = keys.map(() => '?').join(', ');
+    const { results = [] } = await db
+      .prepare(
+        `DELETE FROM attachment_files
+         WHERE key IN (${placeholders}) AND ${UNREFERENCED_FILE}
+         RETURNING key`,
+      )
+      .bind(...keys)
+      .all<{ key: string }>();
+    return results.map((row) => row.key);
+  };
+
+  const releaseStaleAttachmentFiles = async () => {
+    const { results = [] } = await db
+      .prepare(
+        `DELETE FROM attachment_files
+         WHERE key IN (
+           SELECT key FROM attachment_files
+           WHERE created_at < datetime('now', ?) AND ${UNREFERENCED_FILE}
+           LIMIT 50
+         )
+         RETURNING key`,
+      )
+      .bind(STALE_UPLOAD_AGE)
+      .all<{ key: string }>();
+    return results.map((row) => row.key);
+  };
+
   // whereClause may only refer to the proposals table, since it also filters the child queries.
   const getProposals = async (whereClause = '', values: (string | number)[] = []) => {
     const ids = { sql: `SELECT proposals.id FROM proposals ${whereClause}`, values };
@@ -1384,6 +1570,12 @@ export function createProposalRepository(db: D1Database) {
       });
     }
 
+    await assertAttachableFiles(
+      attachmentFileKeys(proposal.attachments),
+      proposal.proposerId,
+      null,
+    );
+
     const inserted = await db
       .prepare(
         `INSERT INTO proposals (
@@ -1417,16 +1609,18 @@ export function createProposalRepository(db: D1Database) {
     }
 
     if (proposal.attachments.length) {
-      await db.batch(
-        proposal.attachments.map((attachment) =>
-          db
-            .prepare(
-              `INSERT INTO proposal_attachments (proposal_id, name, url)
-               VALUES (?, ?, ?)`,
-            )
-            .bind(inserted.id, attachment.name, attachment.url),
-        ),
-      );
+      try {
+        await db.batch(
+          proposal.attachments.map((attachment) =>
+            insertAttachmentStatement(db, inserted.id, attachment),
+          ),
+        );
+      } catch (error) {
+        // Without this, a file claimed by another proposal in the meantime would leave this
+        // proposal saved without the attachments the proposer submitted.
+        await db.prepare('DELETE FROM proposals WHERE id = ?').bind(inserted.id).run();
+        throw error;
+      }
     }
 
     const saved = await getBillById(inserted.id);
@@ -1442,7 +1636,7 @@ export function createProposalRepository(db: D1Database) {
     return saved;
   };
 
-  const updateBill = async (id: number, field: string, value: unknown) => {
+  const updateBill = async (id: number, field: string, value: unknown, userId: number) => {
     const current = await db
       .prepare('SELECT session, committee_id FROM proposals WHERE id = ?')
       .bind(id)
@@ -1454,14 +1648,11 @@ export function createProposalRepository(db: D1Database) {
 
     if (field === 'attachments') {
       const attachments = normalizeAttachments(value);
+      await assertAttachableFiles(attachmentFileKeys(attachments), userId, id);
       await db.batch([
         db.prepare('UPDATE proposals SET updated_at = CURRENT_TIMESTAMP WHERE id = ?').bind(id),
         db.prepare('DELETE FROM proposal_attachments WHERE proposal_id = ?').bind(id),
-        ...attachments.map((attachment) =>
-          db
-            .prepare('INSERT INTO proposal_attachments (proposal_id, name, url) VALUES (?, ?, ?)')
-            .bind(id, attachment.name, attachment.url),
-        ),
+        ...attachments.map((attachment) => insertAttachmentStatement(db, id, attachment)),
       ]);
 
       const updated = await getBillById(id);
@@ -1759,5 +1950,10 @@ export function createProposalRepository(db: D1Database) {
     deleteBill,
     cosignBill,
     scheduleBill,
+    createAttachmentFile,
+    getAttachedFile,
+    listProposalFileKeys,
+    releaseAttachmentFiles,
+    releaseStaleAttachmentFiles,
   };
 }
