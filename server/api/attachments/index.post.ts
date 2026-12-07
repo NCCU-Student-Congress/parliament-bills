@@ -16,9 +16,17 @@ const TOO_LARGE_MESSAGE = `檔案不可超過 ${MAX_ATTACHMENT_FILE_SIZE / 1024 
 export default defineEventHandler(async (event) => {
   const session = await requireRole(event, ['legislator', 'secretariat_admin']);
 
-  // The whole body is read into memory, so refuse oversized requests before reading it.
+  // The whole body is read into memory, so its size must be known and checked before reading it.
+  // Browsers always send Content-Length for a FormData upload.
   const contentLength = Number(getRequestHeader(event, 'content-length'));
-  if (!contentLength || contentLength > MAX_REQUEST_SIZE) {
+  if (!contentLength) {
+    throw createError({
+      statusCode: 411,
+      statusMessage: 'Length Required',
+      message: '上傳請求缺少檔案大小',
+    });
+  }
+  if (contentLength > MAX_REQUEST_SIZE) {
     throw createError({
       statusCode: 413,
       statusMessage: 'Payload Too Large',

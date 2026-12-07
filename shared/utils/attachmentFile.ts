@@ -88,7 +88,9 @@ export function getFileExtension(fileName: string): string {
 }
 
 export function getAttachmentFileRule(fileName: string): AttachmentFileRule | null {
-  return RULES[getFileExtension(fileName)] ?? null;
+  const extension = getFileExtension(fileName);
+  // Own keys only, so names like "x.constructor" do not resolve to Object.prototype members.
+  return Object.hasOwn(RULES, extension) ? RULES[extension]! : null;
 }
 
 export function matchesAttachmentFileContent(rule: AttachmentFileRule, bytes: Uint8Array): boolean {
