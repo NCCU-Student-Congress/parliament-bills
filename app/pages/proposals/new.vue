@@ -21,7 +21,6 @@
 
     <AgencyProposalForm
       v-if="proposer?.agencyId"
-      :committees="committees"
       :sessions="sessions"
       :agency-name="proposer.agencyName ?? ''"
     />
@@ -31,31 +30,17 @@
       class="space-y-6 rounded-lg border border-gray-200 bg-white p-4 shadow-sm sm:p-6"
       @submit.prevent="submitBill"
     >
-      <label class="block">
-        <span class="mb-1 block text-sm font-medium text-gray-700">案型</span>
-        <select v-model="form.proposalType" required class="form-input">
-          <option v-for="type in proposalTypes" :key="type" :value="type">
-            {{ proposalTypeLabels[type] }}
-          </option>
-        </select>
-        <span v-if="form.proposalType === 'report'" class="mt-1 block text-sm text-gray-500">
-          報告案不開放連署。
-        </span>
-      </label>
-
       <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
         <label class="block">
-          <span class="mb-1 block text-sm font-medium text-gray-700">委員會</span>
-          <select v-model="form.committeeId" class="form-input">
-            <option value="">無（大會）</option>
-            <option
-              v-for="committee in committees"
-              :key="committee.id"
-              :value="String(committee.id)"
-            >
-              {{ committee.name }}
+          <span class="mb-1 block text-sm font-medium text-gray-700">案型</span>
+          <select v-model="form.proposalType" required class="form-input">
+            <option v-for="type in proposalTypes" :key="type" :value="type">
+              {{ proposalTypeLabels[type] }}
             </option>
           </select>
+          <span v-if="form.proposalType === 'report'" class="mt-1 block text-sm text-gray-500">
+            報告案不開放連署。
+          </span>
         </label>
 
         <label class="block">
@@ -200,7 +185,6 @@
 
   interface BillForm {
     proposalType: ProposalType;
-    committeeId: string;
     session: string;
     proposedAt: string;
     subject: string;
@@ -216,7 +200,6 @@
 
   const form = reactive<BillForm>({
     proposalType: 'discussion',
-    committeeId: '',
     session: String(getCurrentTerm()),
     proposedAt: localToday,
     subject: '',
@@ -248,14 +231,10 @@
   const errorMessage = ref('');
   const savedBill = ref<Bill | null>(null);
 
-  const [{ data: committeesData }, { data: sessionsData }] = await Promise.all([
-    useCommittees(),
-    useSessions(),
-  ]);
+  const { data: sessionsData } = await useSessions();
   // The auth middleware has just checked the session, which includes the proposer's name.
   const sessionCheck = useSecretariatSessionCheck();
 
-  const committees = computed(() => committeesData.value ?? []);
   const sessions = computed(() => sessionsData.value ?? []);
   const proposer = computed(() => sessionCheck.value?.session);
   const proposerLabel = computed(() => {
@@ -269,7 +248,6 @@
     form.session = sessions.value[0]?.id ? String(sessions.value[0].id) : '';
   }
 
-  const selectedCommitteeId = computed(() => Number(form.committeeId) || null);
   const billLink = computed(() => {
     if (!savedBill.value) return '/sessions';
     return `/proposals/${savedBill.value.id}`;
@@ -286,7 +264,6 @@
 
     return {
       proposalType: form.proposalType,
-      committeeId: selectedCommitteeId.value,
       session,
       proposedAt: form.proposedAt,
       subject: form.subject.trim(),

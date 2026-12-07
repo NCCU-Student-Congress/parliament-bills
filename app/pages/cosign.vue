@@ -31,8 +31,7 @@
         <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div class="min-w-0">
             <p class="mb-2 text-sm font-semibold text-gray-600">
-              {{ formatTermLabel(bill.session) }} · {{ bill.committeeName }} ·
-              {{ formatDate(bill.proposedAt) }}
+              {{ formatTermAndReferral(bill) }} · {{ formatDate(bill.proposedAt) }}
             </p>
             <ProposalTypePill :proposal-type="bill.proposalType" class="mb-2" />
             <h2 class="text-xl font-bold text-gray-900">

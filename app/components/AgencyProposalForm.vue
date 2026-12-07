@@ -3,25 +3,15 @@
     class="space-y-6 rounded-lg border border-gray-200 bg-white p-4 shadow-sm sm:p-6"
     @submit.prevent="submitBill"
   >
-    <label class="block">
-      <span class="mb-1 block text-sm font-medium text-gray-700">案型</span>
-      <select v-model="form.proposalType" required class="form-input">
-        <option v-for="type in proposalTypes" :key="type" :value="type">
-          {{ proposalTypeLabels[type] }}
-        </option>
-      </select>
-      <span class="mt-1 block text-sm text-gray-500">機關提案不開放連署。</span>
-    </label>
-
     <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
       <label class="block">
-        <span class="mb-1 block text-sm font-medium text-gray-700">委員會</span>
-        <select v-model="form.committeeId" class="form-input">
-          <option value="">無（大會）</option>
-          <option v-for="committee in committees" :key="committee.id" :value="String(committee.id)">
-            {{ committee.name }}
+        <span class="mb-1 block text-sm font-medium text-gray-700">案型</span>
+        <select v-model="form.proposalType" required class="form-input">
+          <option v-for="type in proposalTypes" :key="type" :value="type">
+            {{ proposalTypeLabels[type] }}
           </option>
         </select>
+        <span class="mt-1 block text-sm text-gray-500">機關提案不開放連署。</span>
       </label>
 
       <label class="block">
@@ -136,12 +126,11 @@
   import { parseTermCode, getCurrentTerm } from '~~/shared/utils/term';
   import { vAutoResize } from '~/utils/autoResizeTextarea';
   import { attachmentRowsToInput, type AttachmentRow } from '~/utils/attachmentRows';
-  import type { Bill, Committee, ProposalInput, ProposalType, Session } from '~~/shared/types/bill';
+  import type { Bill, ProposalInput, ProposalType, Session } from '~~/shared/types/bill';
   import { proposalTypes, proposalTypeLabels } from '~~/shared/types/bill';
 
   // Agencies propose in their own name: the proposer shown is the agency, and nobody cosigns.
   const props = defineProps<{
-    committees: Committee[];
     sessions: Session[];
     agencyName: string;
   }>();
@@ -159,7 +148,6 @@
 
   const form = reactive({
     proposalType: 'discussion' as ProposalType,
-    committeeId: '',
     session: defaultSession ? String(defaultSession) : '',
     proposedAt: localToday,
     subject: '',
@@ -181,7 +169,6 @@
 
     return {
       proposalType: form.proposalType,
-      committeeId: Number(form.committeeId) || null,
       session,
       proposedAt: form.proposedAt,
       subject: form.subject.trim(),

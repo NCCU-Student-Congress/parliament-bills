@@ -55,7 +55,8 @@ It creates:
 - Proposal types are `discussion` (討論案), `report` (報告案), and `election` (選舉案).
   Create requests without a type default to `discussion`. The type cannot be changed after
   submission.
-- The secretariat assigns or clears its meeting later in the admin's `議案排案` tab. The meeting must match the proposal's session and committee.
+- The secretariat assigns or clears its meeting later in the admin's `議案排案` tab. The meeting must match the proposal's session; one proposal may be scheduled into both 大會 and
+  committee meetings. Its 付委 shows the committees of the committee meetings it is in.
 - Meetings and proposals reference `sessions.id`; the id is the existing numeric term code such as `271`.
 - `POST /api/sessions` does not accept manual fields. It starts at `252` and appends the next session.
 - Meetings have no proposal deadline. Proposals can be submitted up to the meeting day; assigning
@@ -187,9 +188,9 @@ Creating a proposal requires a logged-in legislator or secretariat account. The 
 records the logged-in user as proposer; a client-supplied `proposerId` cannot change it.
 Meeting assignments require a secretariat account.
 On the proposal detail page, secretariat users can edit one proposal field at a time: `session`,
-`committeeId`, `proposedAt`, `subject`, `description`, or `attachments`. `PUT /api/proposals/:id`
-accepts `{ field, value }` and returns the updated proposal. A scheduled proposal's session or
-committee cannot change until the secretariat clears its meeting assignment. Deleting a proposal
+`proposedAt`, `subject`, `description`, or `attachments`. `PUT /api/proposals/:id`
+accepts `{ field, value }` and returns the updated proposal. A scheduled proposal's session
+cannot change until the secretariat clears its meeting assignment. Deleting a proposal
 also deletes its attachments and cosponsors through the existing foreign keys.
 
 `POST /api/bills` accepts:
@@ -197,7 +198,6 @@ also deletes its attachments and cosponsors through the existing foreign keys.
 ```ts
 {
   proposalType?: 'discussion' | 'report' | 'election';
-  committeeId: number | null;
   session: number;
   proposedAt?: string;
   subject: string;
@@ -231,7 +231,7 @@ has already loaded.
 `POST /api/bills` rejects `cosponsorIds`; each legislator must cosign from `/cosign` themselves.
 Cosigning is idempotent, and the UI shows `已連署` after signing. There is no self-service withdrawal.
 
-`PUT /api/proposals/:id/meeting` accepts `{ meetingIds: number[] }`. Use an empty array to clear all assignments. Each meeting must match the proposal's session and committee. The proposal response includes its assigned `meetings` array.
+`PUT /api/proposals/:id/meeting` accepts `{ meetingIds: number[] }`. Use an empty array to clear all assignments. Each meeting must match the proposal's session. The proposal response includes its assigned `meetings` array, each with its `committeeId` and `committeeName`, and `committeeNames` (付委) derived from them.
 
 The public query pages follow `/sessions` → `/sessions/:term` → `/sessions/:term/meetings/:id` → `/proposals/:id`. `GET /api/meetings/scheduled` lists only meetings with assigned proposals and includes `proposalCount`; it accepts an optional `session` query. `GET /api/meetings/:id/proposals` returns the proposals assigned to one meeting.
 

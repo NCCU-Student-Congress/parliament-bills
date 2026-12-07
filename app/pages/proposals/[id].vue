@@ -38,7 +38,7 @@
       >
         <div class="mb-2 flex items-center justify-between gap-3">
           <p class="min-w-0 text-sm font-bold text-gray-600">
-            {{ formatTermLabel(bill.session) }} · {{ bill.committeeName }}
+            {{ formatTermAndReferral(bill) }}
           </p>
           <LoadingButton
             type="button"
@@ -85,21 +85,6 @@
                       :value="String(session.id)"
                     >
                       {{ session.title || formatTermLabel(session.id) }}
-                    </option>
-                  </select>
-                  <select
-                    v-else-if="field.editable === 'committeeId'"
-                    v-model="draftValue"
-                    :aria-label="field.label"
-                    class="edit-control"
-                  >
-                    <option value="">無（大會）</option>
-                    <option
-                      v-for="committee in committees"
-                      :key="committee.id"
-                      :value="String(committee.id)"
-                    >
-                      {{ committee.name }}
                     </option>
                   </select>
                   <input
@@ -314,12 +299,10 @@
     { data: bill, pending, error },
     { data: authSession, refresh: refreshSession },
     { data: sessionsData },
-    { data: committeesData },
   ] = await Promise.all([
     usePrefetchableFetch<Bill>(`/api/proposals/${id.value}`),
     useFetch<{ role?: string }>('/api/secretariat/session'),
     useSessions(),
-    useCommittees(),
   ]);
   if (error.value) throw createError(error.value);
   if (!bill.value) {
@@ -327,7 +310,6 @@
   }
   const isSecretariat = computed(() => authSession.value?.role === 'secretariat_admin');
   const sessions = computed(() => sessionsData.value ?? []);
-  const committees = computed(() => committeesData.value ?? []);
   const editingField = ref<ProposalEditableField | null>(null);
   const draftValue = ref('');
   const attachmentDraft = ref<AttachmentRow[]>([]);
@@ -366,7 +348,7 @@
   const displayFields = computed<DisplayField[]>(() => [
     { label: '案型', key: 'proposalTypeLabel' },
     { label: '會期', key: 'sessionLabel', editable: 'session' },
-    { label: '委員會', key: 'committeeName', editable: 'committeeId' },
+    { label: '付委', key: 'committeeNamesLabel' },
     { label: '提案日期', key: 'proposedAtLabel', editable: 'proposedAt' },
     { label: bill.value?.agencyId ? '提案單位' : '提案人', key: 'proposerName' },
     { label: '連署人', key: 'cosponsors' },
@@ -419,6 +401,7 @@
     if (fieldName === 'proposalTypeLabel') return proposalTypeLabels[bill.value.proposalType];
     if (fieldName === 'sessionLabel') return formatTermLabel(bill.value.session);
     if (fieldName === 'proposedAtLabel') return formatDate(bill.value.proposedAt);
+    if (fieldName === 'committeeNamesLabel') return bill.value.committeeNames.join('、');
     if (fieldName === 'meetingTitles')
       return bill.value.meetings.map((meeting) => meeting.title).join('、');
     if (fieldName === 'meetingDates')
@@ -430,7 +413,7 @@
     return normalizeAttachmentUrl(value) ?? '#';
   }
 
-  // Session and committee must match the meetings a proposal is scheduled into.
+  // The session must match the meetings a proposal is scheduled into.
   const SCHEDULED_LOCK_MESSAGE = '已排入會議，請先到議案排案取消排入會議';
   const toast = ref<{
     show: (message: string, tone?: 'info' | 'success' | 'error') => void;
@@ -438,7 +421,7 @@
   } | null>(null);
 
   function isLockedBySchedule(field: ProposalEditableField | undefined) {
-    return Boolean(bill.value?.meetings.length) && (field === 'session' || field === 'committeeId');
+    return Boolean(bill.value?.meetings.length) && field === 'session';
   }
 
   function startEditing(field: ProposalEditableField | undefined) {
@@ -454,9 +437,6 @@
     switch (field) {
       case 'session':
         draftValue.value = String(bill.value.session);
-        break;
-      case 'committeeId':
-        draftValue.value = bill.value.committeeId === null ? '' : String(bill.value.committeeId);
         break;
       case 'proposedAt':
         draftValue.value = bill.value.proposedAt.slice(0, 10);
@@ -490,9 +470,6 @@
       let value: unknown = draftValue.value;
       if (field === 'attachments') value = attachmentRowsToInput(attachmentDraft.value);
       if (field === 'session') value = Number(draftValue.value);
-      if (field === 'committeeId') {
-        value = draftValue.value === '' ? null : Number(draftValue.value);
-      }
 
       const updated = await $fetch<Bill>(`/api/proposals/${bill.value.id}`, {
         method: 'PUT',

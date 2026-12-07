@@ -825,12 +825,22 @@
     />
     <div v-else role="tabpanel" aria-labelledby="admin-tab-scheduling" class="w-full">
       <section class="admin-section">
-        <div class="section-head">
+        <div class="section-head flex-wrap">
           <h2 class="section-title">議案排入會議</h2>
+          <button
+            class="btn whitespace-nowrap"
+            :class="unscheduledSnapshot ? 'btn-primary' : 'btn-secondary'"
+            type="button"
+            :aria-pressed="Boolean(unscheduledSnapshot)"
+            :disabled="billsLoading"
+            @click="toggleUnscheduledOnly"
+          >
+            篩選未排議案（{{ unscheduledCount }}）
+          </button>
         </div>
         <div v-if="billsLoading" class="loading-cell"><LoadingSpinner /></div>
-        <div v-else-if="sortedBills.length" class="schedule-list">
-          <article v-for="bill in sortedBills" :key="bill.id" class="schedule-card">
+        <div v-else-if="visibleBills.length" class="schedule-list">
+          <article v-for="bill in visibleBills" :key="bill.id" class="schedule-card">
             <div class="schedule-card-head">
               <div class="min-w-0">
                 <h3 class="schedule-title">
@@ -840,7 +850,10 @@
                   </NuxtLink>
                 </h3>
                 <p class="schedule-meta">
-                  {{ formatSession(bill.session) }}／{{ bill.committeeName }}
+                  {{ formatSession(bill.session)
+                  }}<template v-if="bill.committeeNames.length"
+                    >／{{ bill.committeeNames.join('、') }}</template
+                  >
                 </p>
               </div>
             </div>
@@ -863,31 +876,46 @@
                 </div>
               </dl>
 
-              <div>
-                <h4 class="schedule-label">排入會議</h4>
-                <div v-if="matchingMeetings(bill).length" class="schedule-options">
-                  <label
-                    v-for="meeting in matchingMeetings(bill)"
-                    :key="meeting.id"
-                    class="schedule-option"
+              <div v-if="meetingGroupsOf(bill).length" class="schedule-groups">
+                <div
+                  v-for="group in meetingGroupsOf(bill)"
+                  :key="group.committeeId ?? 0"
+                  role="group"
+                  :aria-labelledby="`schedule-group-${bill.id}-${group.committeeId ?? 0}`"
+                >
+                  <h4
+                    :id="`schedule-group-${bill.id}-${group.committeeId ?? 0}`"
+                    class="schedule-label"
                   >
-                    <input
-                      type="checkbox"
-                      :name="`meeting-${bill.id}`"
-                      :value="meeting.id"
-                      :checked="billMeetingSelection[bill.id]?.includes(meeting.id)"
-                      :disabled="scheduleStatus[bill.id]?.state === 'saving'"
-                      @change="scheduleBill(bill, meeting.id, $event)"
-                    />
-                    <span class="min-w-0">
-                      <span class="schedule-option-title">{{ meeting.title }}</span>
-                      <span class="schedule-option-date">{{
-                        formatDateTime(meeting.meetingDate)
-                      }}</span>
-                    </span>
-                  </label>
+                    {{ group.name }}
+                  </h4>
+                  <div class="schedule-options">
+                    <label
+                      v-for="meeting in group.meetings"
+                      :key="meeting.id"
+                      class="schedule-option"
+                    >
+                      <input
+                        type="checkbox"
+                        :name="`meeting-${bill.id}`"
+                        :value="meeting.id"
+                        :checked="selectedMeetingIds(bill).includes(meeting.id)"
+                        :disabled="scheduleStatus[bill.id]?.state === 'saving'"
+                        @change="scheduleBill(bill, meeting.id, $event)"
+                      />
+                      <span class="min-w-0">
+                        <span class="schedule-option-title">{{ meeting.title }}</span>
+                        <span class="schedule-option-date">{{
+                          formatDateTime(meeting.meetingDate)
+                        }}</span>
+                      </span>
+                    </label>
+                  </div>
                 </div>
-                <p v-else class="schedule-empty">沒有可排入的會議</p>
+              </div>
+              <div v-else>
+                <h4 class="schedule-label">排入會議</h4>
+                <p class="schedule-empty">沒有可排入的會議</p>
               </div>
             </div>
 
@@ -901,7 +929,9 @@
             </p>
           </article>
         </div>
-        <p v-else class="schedule-empty py-6 text-center">尚無議案</p>
+        <p v-else class="schedule-empty py-6 text-center">
+          {{ unscheduledSnapshot ? '沒有未排入會議的議案' : '尚無議案' }}
+        </p>
       </section>
     </div>
     <AppToast ref="toast" />
@@ -1127,10 +1157,55 @@
     { immediate: true },
   );
 
-  function matchingMeetings(bill: Bill) {
-    return meetings.value.filter(
-      (meeting) => meeting.session === bill.session && meeting.committeeId === bill.committeeId,
+  // A proposal can go to any meeting of its session, grouped as 大會 then each committee.
+  const meetingGroupsBySession = computed(() => {
+    const bySession = new Map<
+      number,
+      Map<number | null, { committeeId: number | null; name: string; meetings: Meeting[] }>
+    >();
+    for (const meeting of meetings.value) {
+      const groups = bySession.get(meeting.session) ?? new Map();
+      bySession.set(meeting.session, groups);
+      const group = groups.get(meeting.committeeId) ?? {
+        committeeId: meeting.committeeId,
+        name: meeting.committeeId === null ? '大會' : (meeting.committeeName ?? ''),
+        meetings: [],
+      };
+      groups.set(meeting.committeeId, group);
+      group.meetings.push(meeting);
+    }
+    return new Map(
+      [...bySession].map(([session, groups]) => [
+        session,
+        [...groups.values()].sort((a, b) => (a.committeeId ?? 0) - (b.committeeId ?? 0)),
+      ]),
     );
+  });
+
+  // The server renders before the watch above fills the selection, so fall back to what is saved.
+  function selectedMeetingIds(bill: Bill) {
+    return billMeetingSelection[bill.id] ?? bill.meetings.map((meeting) => meeting.id);
+  }
+
+  function meetingGroupsOf(bill: Bill) {
+    return meetingGroupsBySession.value.get(bill.session) ?? [];
+  }
+
+  // Taken when the filter is turned on, so a proposal scheduled while filtering stays in view.
+  const unscheduledSnapshot = ref<Set<number> | null>(null);
+  const unscheduledCount = computed(
+    () => bills.value.filter((bill) => !bill.meetings.length).length,
+  );
+  const visibleBills = computed(() =>
+    unscheduledSnapshot.value
+      ? sortedBills.value.filter((bill) => unscheduledSnapshot.value?.has(bill.id))
+      : sortedBills.value,
+  );
+
+  function toggleUnscheduledOnly() {
+    unscheduledSnapshot.value = unscheduledSnapshot.value
+      ? null
+      : new Set(bills.value.filter((bill) => !bill.meetings.length).map((bill) => bill.id));
   }
 
   function confirmedCosponsorNames(bill: Bill) {
@@ -1716,6 +1791,11 @@
     overflow-wrap: anywhere;
     font-size: 0.875rem;
     font-weight: 700;
+  }
+
+  .schedule-groups {
+    display: grid;
+    gap: 1rem;
   }
 
   .schedule-options {

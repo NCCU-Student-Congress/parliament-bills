@@ -113,12 +113,7 @@
         </div>
       </section>
 
-      <BillFilter
-        :filters="filters"
-        :show-committee="false"
-        :show-meeting="false"
-        @update:filters="updateFilters"
-      />
+      <BillFilter :filters="filters" :show-meeting="false" @update:filters="updateFilters" />
       <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
         <h2 class="text-xl font-bold text-gray-900">
           已排入議案

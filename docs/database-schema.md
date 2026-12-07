@@ -41,15 +41,16 @@ supported.
 - `meetings` belongs to a session and optionally to a committee. Its `meeting_type_name` is a
   historical name snapshot, retained when a committee is renamed or deleted. It has no proposal
   deadline; scheduling a proposal is what closes it.
-- `proposals` belongs to a session, optionally to a committee, and has one proposer. The type is
+- `proposals` belongs to a session and has one proposer. The type is
   `discussion`, `report`, or `election`. There is no draft state. `agency_id` records the agency
   of a proposal submitted by an agency account, the secretariat's included; such a proposal shows
   the agency as its proposer and cannot be cosigned. `proposer_name` freezes the name shown when
   the proposal was submitted (the agency's name for an agency proposal), so later renames and
-  archiving do not change it.
+  archiving do not change it. A proposal has no committee of its own: its 付委 committees are those
+  of the committee meetings it is scheduled into.
 - `proposal_meetings` links a proposal to zero or more meetings. The application requires matching
-  session and committee on both sides. A meeting with assigned proposals must be unscheduled before
-  deletion.
+  sessions on both sides; one proposal may be in 大會 and committee meetings alike. A meeting with
+  assigned proposals must be unscheduled before deletion.
 - `proposal_attachments` stores a named URL or a named uploaded file (`file_key`), never both. A
   URL can occur only once per proposal, and a file belongs to at most one attachment.
 - `attachment_files` describes each file uploaded to R2 under `attachments/<key>`: original name,

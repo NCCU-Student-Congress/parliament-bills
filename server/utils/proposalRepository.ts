@@ -95,8 +95,6 @@ interface MeetingRow {
 interface ProposalRow {
   id: number;
   proposal_type: ProposalType;
-  committee_id: number | null;
-  committee_name: string | null;
   session: number;
   proposed_at: string;
   proposer_id: number;
@@ -130,6 +128,8 @@ export interface AttachmentFileRow {
 interface ProposalMeetingRow {
   proposal_id: number;
   id: number;
+  committee_id: number | null;
+  committee_name: string | null;
   title: string;
   meeting_date: string;
   location: string;
@@ -144,7 +144,6 @@ interface CosponsorRow {
 
 interface NormalizedProposalInput {
   proposalType: ProposalType;
-  committeeId: number | null;
   session: number;
   proposedAt: string;
   proposerId: number;
@@ -168,8 +167,6 @@ interface NormalizedUserInput {
 const PROPOSAL_COLUMNS = `
   proposals.id,
   proposals.proposal_type,
-  proposals.committee_id,
-  committees.name AS committee_name,
   proposals.session,
   proposals.proposed_at,
   proposals.proposer_id,
@@ -411,6 +408,15 @@ function rowToCosponsor(row: CosponsorRow): ProposalCosponsor {
   };
 }
 
+// 付委 follows scheduling: a proposal is referred to each committee whose meeting it is in.
+function committeeNamesOf(meetings: ProposalMeeting[]) {
+  const names = new Map<number, string>();
+  for (const meeting of meetings) {
+    if (meeting.committeeId !== null) names.set(meeting.committeeId, meeting.committeeName ?? '');
+  }
+  return [...names].sort(([a], [b]) => a - b).map(([, name]) => name);
+}
+
 function rowToProposal(
   row: ProposalRow,
   attachments: ProposalAttachment[],
@@ -420,8 +426,7 @@ function rowToProposal(
   return {
     id: row.id,
     proposalType: row.proposal_type,
-    committeeId: row.committee_id,
-    committeeName: row.committee_name ?? '無（大會）',
+    committeeNames: committeeNamesOf(meetings),
     session: row.session,
     proposedAt: row.proposed_at,
     // The id would let anyone match the submitter with their own earlier proposals.
@@ -602,10 +607,12 @@ function cosponsorsStatement(db: D1Database, ids: ProposalIdSource) {
 function meetingsStatement(db: D1Database, ids: ProposalIdSource) {
   return bindValues(
     db.prepare(
-      `SELECT proposal_meetings.proposal_id, meetings.id, meetings.title,
+      `SELECT proposal_meetings.proposal_id, meetings.id, meetings.committee_id,
+              committees.name AS committee_name, meetings.title,
               meetings.meeting_date, meetings.location
        FROM proposal_meetings
        INNER JOIN meetings ON meetings.id = proposal_meetings.meeting_id
+       LEFT JOIN committees ON committees.id = meetings.committee_id
        WHERE proposal_meetings.proposal_id IN (${ids.sql})
        ORDER BY meetings.meeting_date ASC, meetings.id ASC`,
     ),
@@ -616,6 +623,8 @@ function meetingsStatement(db: D1Database, ids: ProposalIdSource) {
 function rowToProposalMeeting(row: ProposalMeetingRow): ProposalMeeting {
   return {
     id: row.id,
+    committeeId: row.committee_id,
+    committeeName: row.committee_name,
     title: row.title,
     meetingDate: row.meeting_date,
     location: row.location,
@@ -624,7 +633,6 @@ function rowToProposalMeeting(row: ProposalMeetingRow): ProposalMeeting {
 
 function normalizeProposalInput(input: ProposalInput): NormalizedProposalInput {
   const proposalType = input.proposalType === undefined ? 'discussion' : input.proposalType;
-  const committeeId = toPositiveInteger(input.committeeId);
   const proposerId = toPositiveInteger(input.proposerId);
   const session = parseTermCode(input.session) ?? getCurrentTerm();
   const subject = cleanString(input.subject);
@@ -656,7 +664,6 @@ function normalizeProposalInput(input: ProposalInput): NormalizedProposalInput {
 
   return {
     proposalType,
-    committeeId,
     session,
     proposedAt:
       input.proposedAt == null || input.proposedAt === ''
@@ -1554,17 +1561,17 @@ export function createProposalRepository(db: D1Database) {
       .prepare(
         `SELECT proposals.id FROM proposals
          INNER JOIN proposal_meetings ON proposal_meetings.proposal_id = proposals.id
-         WHERE proposal_meetings.meeting_id = ? AND (proposals.session != ? OR proposals.committee_id IS NOT ?)
+         WHERE proposal_meetings.meeting_id = ? AND proposals.session != ?
          LIMIT 1`,
       )
-      .bind(id, session, committeeId)
+      .bind(id, session)
       .first<{ id: number }>();
 
     if (conflictingProposal) {
       throw createError({
         statusCode: 409,
         statusMessage: 'Conflict',
-        message: '會議已有不符合新會期或委員會的議案',
+        message: '會議已有不符合新會期的議案',
       });
     }
 
@@ -1811,7 +1818,6 @@ export function createProposalRepository(db: D1Database) {
         db.prepare(
           `SELECT ${PROPOSAL_COLUMNS}
            FROM proposals
-           LEFT JOIN committees ON committees.id = proposals.committee_id
            ${whereClause}
            ORDER BY proposals.proposed_at DESC, proposals.id DESC`,
         ),
@@ -1857,7 +1863,7 @@ export function createProposalRepository(db: D1Database) {
       id: bill.id,
       proposalType: bill.proposalType,
       session: bill.session,
-      committeeName: bill.committeeName,
+      committeeNames: bill.committeeNames,
       proposedAt: bill.proposedAt,
       proposerName: bill.proposerName,
       agencyId: bill.agencyId,
@@ -1901,21 +1907,6 @@ export function createProposalRepository(db: D1Database) {
         statusMessage: 'Bad Request',
         message: '找不到指定會期',
       });
-    }
-
-    if (proposal.committeeId) {
-      const existingCommittee = await db
-        .prepare('SELECT id FROM committees WHERE id = ?')
-        .bind(proposal.committeeId)
-        .first<{ id: number }>();
-
-      if (!existingCommittee) {
-        throw createError({
-          statusCode: 400,
-          statusMessage: 'Bad Request',
-          message: '找不到指定委員會',
-        });
-      }
     }
 
     const proposer = await db
@@ -1971,7 +1962,6 @@ export function createProposalRepository(db: D1Database) {
       .prepare(
         `INSERT INTO proposals (
            proposal_type,
-           committee_id,
            session,
            proposed_at,
            proposer_id,
@@ -1979,12 +1969,11 @@ export function createProposalRepository(db: D1Database) {
            proposer_name,
            subject,
            description
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          RETURNING id`,
       )
       .bind(
         proposal.proposalType,
-        proposal.committeeId,
         proposal.session,
         proposal.proposedAt,
         proposal.proposerId,
@@ -2034,9 +2023,9 @@ export function createProposalRepository(db: D1Database) {
 
   const updateBill = async (id: number, field: string, value: unknown, userId: number) => {
     const current = await db
-      .prepare('SELECT session, committee_id FROM proposals WHERE id = ?')
+      .prepare('SELECT session FROM proposals WHERE id = ?')
       .bind(id)
-      .first<{ session: number; committee_id: number | null }>();
+      .first<{ session: number }>();
 
     if (!current) {
       throw createError({ statusCode: 404, statusMessage: 'Not Found', message: '找不到指定議案' });
@@ -2090,33 +2079,6 @@ export function createProposalRepository(db: D1Database) {
         column = 'session';
         normalized = session;
         changingAssignment = session !== current.session;
-        break;
-      }
-      case 'committeeId': {
-        const committeeId = value === null ? null : toPositiveInteger(value);
-        if (value !== null && !committeeId) {
-          throw createError({
-            statusCode: 400,
-            statusMessage: 'Bad Request',
-            message: '無效的委員會索引',
-          });
-        }
-        if (committeeId) {
-          const found = await db
-            .prepare('SELECT id FROM committees WHERE id = ?')
-            .bind(committeeId)
-            .first();
-          if (!found) {
-            throw createError({
-              statusCode: 400,
-              statusMessage: 'Bad Request',
-              message: '找不到指定委員會',
-            });
-          }
-        }
-        column = 'committee_id';
-        normalized = committeeId;
-        changingAssignment = committeeId !== current.committee_id;
         break;
       }
       case 'proposedAt':
@@ -2275,9 +2237,9 @@ export function createProposalRepository(db: D1Database) {
 
   const scheduleBill = async (id: number, meetingIds: unknown) => {
     const proposal = await db
-      .prepare('SELECT id, committee_id, session FROM proposals WHERE id = ?')
+      .prepare('SELECT id, session FROM proposals WHERE id = ?')
       .bind(id)
-      .first<{ id: number; committee_id: number | null; session: number }>();
+      .first<{ id: number; session: number }>();
 
     if (!proposal) {
       throw createError({ statusCode: 404, statusMessage: 'Not Found', message: '找不到指定議案' });
@@ -2296,9 +2258,9 @@ export function createProposalRepository(db: D1Database) {
 
     for (const targetMeetingId of targetMeetingIds) {
       const meeting = await db
-        .prepare('SELECT committee_id, session FROM meetings WHERE id = ?')
+        .prepare('SELECT session FROM meetings WHERE id = ?')
         .bind(targetMeetingId)
-        .first<{ committee_id: number | null; session: number }>();
+        .first<{ session: number }>();
 
       if (!meeting) {
         throw createError({
@@ -2307,11 +2269,11 @@ export function createProposalRepository(db: D1Database) {
           message: '找不到指定會議',
         });
       }
-      if (meeting.committee_id !== proposal.committee_id || meeting.session !== proposal.session) {
+      if (meeting.session !== proposal.session) {
         throw createError({
           statusCode: 400,
           statusMessage: 'Bad Request',
-          message: '會議與委員會或會期不相符',
+          message: '會議與議案會期不相符',
         });
       }
     }

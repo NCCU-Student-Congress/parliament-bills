@@ -40,20 +40,6 @@
           />
         </label>
 
-        <label v-if="showCommittee" class="filter-group">
-          <span class="filter-label"> 委員會 </span>
-          <select v-model="localFilters.committeeId" class="filter-control">
-            <option value="">全部委員會</option>
-            <option
-              v-for="committee in committees"
-              :key="committee.id"
-              :value="String(committee.id)"
-            >
-              {{ committee.name }}
-            </option>
-          </select>
-        </label>
-
         <label class="filter-group">
           <span class="filter-label"> 提案人 </span>
           <input
@@ -102,14 +88,6 @@
       type: Object,
       default: () => ({}),
     },
-    committees: {
-      type: Array,
-      default: () => [],
-    },
-    showCommittee: {
-      type: Boolean,
-      default: true,
-    },
     showMeeting: {
       type: Boolean,
       default: true,
@@ -120,7 +98,6 @@
 
   const localFilters = ref({
     keyword: '',
-    committeeId: '',
     proposer: '',
     meeting: '',
     dateFrom: '',
@@ -152,7 +129,6 @@
   const clearFilters = () => {
     localFilters.value = {
       keyword: '',
-      committeeId: '',
       proposer: '',
       meeting: '',
       dateFrom: '',

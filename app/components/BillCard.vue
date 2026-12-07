@@ -5,7 +5,7 @@
         {{ bill.subject }}
       </h3>
       <p class="mb-4 text-sm font-bold text-[#5a5a70]">
-        {{ formatTermLabel(bill.session) }} · {{ bill.committeeName }}
+        {{ formatTermAndReferral(bill) }}
       </p>
       <ProposalTypePill :proposal-type="bill.proposalType" class="mb-3" />
       <div class="text-sm font-semibold leading-relaxed text-[#12122b]">

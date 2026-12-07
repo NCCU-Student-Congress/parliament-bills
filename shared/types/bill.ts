@@ -96,6 +96,9 @@ export interface MeetingMinutes {
 
 export interface ProposalMeeting {
   id: number;
+  // Null for a 大會 meeting.
+  committeeId: number | null;
+  committeeName: string | null;
   title: string;
   meetingDate: string;
   location: string;
@@ -131,8 +134,8 @@ export interface ProposalCosponsor {
 export interface Proposal {
   id: number;
   proposalType: ProposalType;
-  committeeId: number | null;
-  committeeName: string;
+  // 付委: the committees of the meetings the proposal is scheduled into, in committee order.
+  committeeNames: string[];
   session: number;
   proposedAt: string;
   // An agency proposal shows the agency instead of the person who submitted it, and hides their id.
@@ -152,7 +155,6 @@ export interface Proposal {
 
 export interface ProposalInput {
   proposalType?: ProposalType;
-  committeeId: number | null;
   session: number;
   proposedAt?: string;
   proposerId: number;
@@ -162,7 +164,7 @@ export interface ProposalInput {
 }
 
 export type ProposalEditableField =
-  'session' | 'committeeId' | 'proposedAt' | 'subject' | 'description' | 'attachments';
+  'session' | 'proposedAt' | 'subject' | 'description' | 'attachments';
 
 export type Bill = Proposal;
 
@@ -172,7 +174,7 @@ export type SearchableBill = Pick<
   | 'id'
   | 'proposalType'
   | 'session'
-  | 'committeeName'
+  | 'committeeNames'
   | 'proposedAt'
   | 'proposerName'
   | 'agencyId'

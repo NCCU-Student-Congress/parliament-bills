@@ -7,7 +7,7 @@ export interface BillSearch {
 
 type SearchableFields = Pick<
   Proposal,
-  'subject' | 'description' | 'proposerName' | 'committeeName' | 'proposedAt'
+  'subject' | 'description' | 'proposerName' | 'committeeNames' | 'proposedAt'
 >;
 
 // Variant characters used interchangeably in Taiwanese text, folded to one form on both sides.
@@ -55,7 +55,7 @@ export function createBillSearchIndex<T extends SearchableFields>(bills: T[]): I
         subject,
         normalizeSearchText(bill.description),
         proposer,
-        normalizeSearchText(bill.committeeName),
+        normalizeSearchText(bill.committeeNames.join('\n')),
       ].join('\n'),
     };
   });
