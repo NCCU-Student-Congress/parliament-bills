@@ -43,8 +43,11 @@
         <p class="mb-4 text-sm leading-relaxed text-gray-700">
           以下套件的程式碼包含在本系統中，依各自的授權條款使用。
         </p>
+        <p v-if="isDev" class="text-sm text-gray-600">
+          套件清單在建置時產生，開發模式下不提供；請用 <code>pnpm preview</code> 檢視。
+        </p>
         <p
-          v-if="npmStatus === 'error' || (npmStatus === 'success' && !npmLicenses?.length)"
+          v-else-if="npmStatus === 'error' || (npmStatus === 'success' && !npmLicenses?.length)"
           class="text-sm text-gray-600"
         >
           無法載入套件清單，請稍後再試。
@@ -101,9 +104,11 @@
     });
 
   // The build writes this list next to the site's static files, so only the browser can fetch it.
+  const isDev = import.meta.dev;
   const { data: npmLicenses, status: npmStatus } = useFetch(NPM_LICENSES_PATH, {
     server: false,
     lazy: true,
+    immediate: !isDev,
   });
 
   // A URL runs over printable ASCII and stops before trailing punctuation, a space or CJK text.
