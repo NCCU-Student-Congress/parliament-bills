@@ -47,17 +47,25 @@
             <dt class="inline font-semibold">地點：</dt>
             <dd class="inline">{{ meeting.location }}</dd>
           </div>
-          <div v-if="meeting.onlineMeetingUrl">
+          <div v-if="meeting.hasOnlineMeeting">
             <dt class="inline font-semibold">線上會議：</dt>
             <dd class="inline">
               <a
-                :href="meeting.onlineMeetingUrl"
+                v-if="onlineMeetingUrl"
+                :href="onlineMeetingUrl"
                 target="_blank"
                 rel="noopener noreferrer"
                 class="font-semibold text-primary hover:underline"
               >
                 加入線上會議
               </a>
+              <NuxtLink
+                v-else-if="!isLoggedIn"
+                :to="`/login?redirect=${encodeURIComponent(route.fullPath)}`"
+                class="text-primary hover:underline"
+              >
+                登入後顯示連結
+              </NuxtLink>
             </dd>
           </div>
         </dl>
@@ -128,7 +136,7 @@
 </template>
 
 <script setup>
-  import { computed, ref } from 'vue';
+  import { computed, onMounted, ref, watch } from 'vue';
   import { useRoute } from '#app';
   import { formatTermLabel, parseTermCode } from '~~/shared/utils/term';
   import { agendaLines, normalizeAgenda } from '~~/shared/utils/agenda';
@@ -186,6 +194,30 @@
         (order.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (order.get(b.id) ?? Number.MAX_SAFE_INTEGER),
     );
   });
+  // The public meeting data only says whether a link exists; the link itself needs a login.
+  const sessionCheck = useSecretariatSessionCheck();
+  const isLoggedIn = computed(() => Boolean(sessionCheck.value?.session.authenticated));
+  const onlineMeetingUrl = ref('');
+  async function loadOnlineMeetingUrl() {
+    if (!isLoggedIn.value || !meeting.value?.hasOnlineMeeting) {
+      onlineMeetingUrl.value = '';
+      return;
+    }
+    try {
+      const links = await $fetch('/api/meetings/online-links');
+      onlineMeetingUrl.value =
+        links.find((link) => link.meetingId === meetingId)?.onlineMeetingUrl ?? '';
+    } catch (error) {
+      console.error('取得線上會議連結失敗:', error);
+      onlineMeetingUrl.value = '';
+    }
+  }
+  // The header confirms the session in the browser, so wait for it there instead of on the server.
+  onMounted(() => {
+    watch(() => [isLoggedIn.value, meeting.value?.hasOnlineMeeting], loadOnlineMeetingUrl, {
+      immediate: true,
+    });
+  });
   // Public reads come from a short-lived edge cache; this skips it so live meeting changes show at once.
   const reloading = ref(false);
   async function reloadLatest() {
@@ -199,6 +231,7 @@
       meetingsData.value = meetings;
       billsData.value = bills;
       agendaData.value = agenda;
+      await loadOnlineMeetingUrl();
     } catch (error) {
       console.error('取得最新資料失敗:', error);
     } finally {

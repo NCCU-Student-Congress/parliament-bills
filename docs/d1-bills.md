@@ -60,7 +60,9 @@ It creates:
 - Meeting times are entered as a date plus `HH:mm` in 24-hour time and displayed in 24-hour time.
 - Meeting locations are optional plain text stored on `meetings.location`.
 - A meeting's optional online meeting link is stored on `meetings.online_meeting_url` (empty when
-  unset). It must be an http(s) URL and is shown publicly on the meeting page.
+  unset). It must be an http(s) URL. Public meeting reads only expose `hasOnlineMeeting`; the link
+  itself comes from `GET /api/meetings/online-links`, which requires a login, so the meeting page
+  shows it only to logged-in users.
 - User committee membership is stored in `user_committees`; the API still uses `committeeIds` arrays.
 - Attachments are separate records with a required display name and either a URL or an uploaded
   file. Uploaded files are stored in the R2 bucket `parliament-bills` (binding `BUCKET`) under
@@ -134,6 +136,7 @@ Reference data:
 - `GET /api/sessions`
 - `POST /api/sessions`
 - `GET /api/meetings`
+- `GET /api/meetings/online-links` (logged-in legislators and secretariat admins)
 - `POST /api/meetings`
 - `PUT /api/meetings/:id`
 - `DELETE /api/meetings/:id`

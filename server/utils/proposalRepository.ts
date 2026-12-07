@@ -2,6 +2,7 @@ import { createError } from 'h3';
 import type {
   Committee,
   Meeting,
+  MeetingOnlineLink,
   ProposalMeeting,
   Proposal,
   ProposalAttachment,
@@ -57,7 +58,7 @@ interface MeetingRow {
   meeting_date: string;
   title: string;
   location: string;
-  online_meeting_url: string;
+  has_online_meeting: number;
   created_at: string;
   updated_at: string;
 }
@@ -332,7 +333,7 @@ function rowToMeeting(row: MeetingRow): Meeting {
     meetingDate: row.meeting_date,
     title: row.title,
     location: row.location,
-    onlineMeetingUrl: row.online_meeting_url,
+    hasOnlineMeeting: Boolean(row.has_online_meeting),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -1094,7 +1095,7 @@ export function createProposalRepository(db: D1Database) {
            meeting_date,
            title,
            location,
-           online_meeting_url,
+           online_meeting_url <> '' AS has_online_meeting,
            created_at,
            updated_at`,
       )
@@ -1239,7 +1240,7 @@ export function createProposalRepository(db: D1Database) {
            meeting_date,
            title,
            location,
-           online_meeting_url,
+           online_meeting_url <> '' AS has_online_meeting,
            created_at,
            updated_at`,
       )
@@ -1303,7 +1304,7 @@ export function createProposalRepository(db: D1Database) {
          meetings.meeting_date,
          meetings.title,
          meetings.location,
-         meetings.online_meeting_url,
+         meetings.online_meeting_url <> '' AS has_online_meeting,
          meetings.created_at,
          meetings.updated_at
        FROM meetings
@@ -1316,6 +1317,18 @@ export function createProposalRepository(db: D1Database) {
     const { results = [] } = await prepared.all<MeetingRow>();
 
     return results.map(rowToMeeting);
+  };
+
+  // Online meeting links are only for logged-in users, so they stay out of the public meeting reads.
+  const getMeetingOnlineLinks = async (): Promise<MeetingOnlineLink[]> => {
+    const { results = [] } = await db
+      .prepare(
+        `SELECT id, online_meeting_url FROM meetings
+         WHERE online_meeting_url <> ''
+         ORDER BY id ASC`,
+      )
+      .all<{ id: number; online_meeting_url: string }>();
+    return results.map((row) => ({ meetingId: row.id, onlineMeetingUrl: row.online_meeting_url }));
   };
 
   const getScheduledMeetings = async (session?: number): Promise<ScheduledMeeting[]> => {
@@ -1927,6 +1940,7 @@ export function createProposalRepository(db: D1Database) {
     updateMeeting,
     deleteMeeting,
     getMeetings,
+    getMeetingOnlineLinks,
     getScheduledMeetings,
     getAllBills,
     getSignableBills,

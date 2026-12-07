@@ -504,8 +504,8 @@
                 <td data-label="地點">
                   {{ meeting.location || '未設定' }}
                   <a
-                    v-if="meeting.onlineMeetingUrl"
-                    :href="meeting.onlineMeetingUrl"
+                    v-if="onlineMeetingUrls.get(meeting.id)"
+                    :href="onlineMeetingUrls.get(meeting.id)"
                     target="_blank"
                     rel="noopener noreferrer"
                     class="block text-primary hover:underline"
@@ -652,7 +652,14 @@
   import { vAutoResize } from '~/utils/autoResizeTextarea';
   import { computed, reactive, ref, watch, type Ref } from 'vue';
   import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router';
-  import type { Bill, Committee, Meeting, Session, User } from '~~/shared/types/bill';
+  import type {
+    Bill,
+    Committee,
+    Meeting,
+    MeetingOnlineLink,
+    Session,
+    User,
+  } from '~~/shared/types/bill';
   import { formatTermLabel } from '~~/shared/utils/term';
 
   definePageMeta({
@@ -768,6 +775,14 @@
     status: meetingsStatus,
     refresh: refreshMeetings,
   } = useRevalidatingFetch<Meeting[]>('/api/meetings');
+  // Public meeting reads leave out online links; they come from this logged-in endpoint instead.
+  const { data: onlineLinksData, refresh: refreshOnlineLinks } = useRevalidatingFetch<
+    MeetingOnlineLink[]
+  >('/api/meetings/online-links');
+  const onlineMeetingUrls = computed(
+    () =>
+      new Map((onlineLinksData.value ?? []).map((link) => [link.meetingId, link.onlineMeetingUrl])),
+  );
   const { data: billsData, status: billsStatus } = useRevalidatingFetch<Bill[]>('/api/bills');
   // A card shows its spinner only until its first data arrives; background refreshes keep the rows.
   const isFirstLoad = (data: Ref<unknown>, status: Ref<string>) =>
@@ -875,7 +890,13 @@
   async function refreshAll() {
     // Public pages reuse their loaded sessions and committees; drop them so they refetch.
     clearNuxtData(['sessions', 'committees']);
-    await Promise.all([refreshSessions(), refreshCommittees(), refreshUsers(), refreshMeetings()]);
+    await Promise.all([
+      refreshSessions(),
+      refreshCommittees(),
+      refreshUsers(),
+      refreshMeetings(),
+      refreshOnlineLinks(),
+    ]);
   }
 
   async function addSession() {
@@ -967,13 +988,22 @@
     userForm.committeeIds = user.committeeIds.map(String);
   }
 
-  function editMeeting(meeting: Meeting) {
+  async function editMeeting(meeting: Meeting) {
+    // Saving sends the whole form, so an empty link field would erase a link that has not loaded.
+    if (meeting.hasOnlineMeeting && !onlineMeetingUrls.value.has(meeting.id)) {
+      await refreshOnlineLinks();
+      if (!onlineMeetingUrls.value.has(meeting.id)) {
+        errorMessage.value = '無法載入線上會議連結，請重新整理後再編輯';
+        notice.value = '';
+        return;
+      }
+    }
     editingMeetingId.value = meeting.id;
     meetingForm.committeeId = meeting.committeeId ? String(meeting.committeeId) : '';
     meetingForm.session = String(meeting.session);
     meetingForm.title = meeting.title;
     meetingForm.location = meeting.location;
-    meetingForm.onlineMeetingUrl = meeting.onlineMeetingUrl;
+    meetingForm.onlineMeetingUrl = onlineMeetingUrls.value.get(meeting.id) ?? '';
     const meetingDateTime = toDateTimeInput(meeting.meetingDate);
     meetingForm.meetingDate = meetingDateTime.slice(0, 10);
     meetingForm.meetingTime = meetingDateTime.slice(11, 16);

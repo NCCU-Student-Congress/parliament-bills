@@ -48,9 +48,14 @@ export interface Meeting {
   meetingDate: string;
   title: string;
   location: string;
-  onlineMeetingUrl: string;
+  hasOnlineMeeting: boolean;
   createdAt?: string;
   updatedAt?: string;
+}
+
+export interface MeetingOnlineLink {
+  meetingId: number;
+  onlineMeetingUrl: string;
 }
 
 export interface ScheduledMeeting extends Meeting {
