@@ -62,8 +62,8 @@ export async function createMeetingMinutesPdf(
 
   const document = await PDFDocument.create();
   document.registerFontkit(fontkit);
-  // Embed the full font: pdf-lib subsetting omitted CJK glyphs in rendered PDFs.
-  const font = await document.embedFont(fontBytes);
+  // Embed only the glyphs the minutes use; the full font would make every PDF about 19 MB.
+  const font = await document.embedFont(fontBytes, { subset: true });
   document.setTitle(`${meeting.title} 會議記錄`);
   document.setLanguage('zh-TW');
 
