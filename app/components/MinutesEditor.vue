@@ -347,7 +347,7 @@
         $fetch<AgendaEntry[]>(`/api/meetings/${id}/agenda`, FRESH_FETCH_OPTIONS),
         $fetch<MeetingMinutes>(`/api/meetings/${id}/minutes`),
       ]);
-      const { createMeetingMinutesPdf } = await import('~/utils/meetingMinutesPdf');
+      const { createMeetingMinutesPdf, downloadPdfFile } = await import('~/utils/meetingPdf');
       const bytes = await createMeetingMinutesPdf(
         selectedMeeting.value,
         normalizeAgenda(selectedMeeting.value, latestProposals, latestAgenda),
@@ -355,14 +355,7 @@
         latestMinutes.decisions,
         latestMinutes.closingTime,
       );
-      const url = URL.createObjectURL(
-        new Blob([new Uint8Array(bytes)], { type: 'application/pdf' }),
-      );
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `${selectedMeeting.value.title.replace(/[\\/:*?"<>|]/g, '_')}-會議記錄.pdf`;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 0);
+      downloadPdfFile(bytes, `${selectedMeeting.value.title}-會議記錄`);
     } catch (error) {
       actionError.value = error instanceof Error ? error.message : '下載失敗';
     } finally {

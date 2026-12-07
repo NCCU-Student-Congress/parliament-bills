@@ -8,7 +8,7 @@ import { formatTermLabel } from '~~/shared/utils/term';
 // Reassembled SHA-256: 9b502e5197d52a946552bef100b9a3d601befcf896fb2b64f28f862314bea337
 // Used under OFL-1.1, which needs public/fonts/OFL.txt served next to the parts; the embedded
 // subset in each PDF needs no notice of its own.
-const MINUTES_FONT_PARTS = ['/fonts/TW-Kai-1.bin', '/fonts/TW-Kai-2.bin'];
+const PDF_FONT_PARTS = ['/fonts/TW-Kai-1.bin', '/fonts/TW-Kai-2.bin'];
 const PAGE_MARGIN = 48;
 const TITLE_SIZE = 16;
 const HEADING_SIZE = 14;
@@ -42,17 +42,11 @@ function wrapText(
   return lines;
 }
 
-export async function createMeetingMinutesPdf(
-  meeting: Meeting,
-  entries: AgendaEntry[],
-  proposals: Proposal[],
-  decisions: MeetingDecision[],
-  closingTime: string,
-): Promise<Uint8Array> {
+async function loadFontBytes() {
   const parts = await Promise.all(
-    MINUTES_FONT_PARTS.map(async (path) => {
+    PDF_FONT_PARTS.map(async (path) => {
       const response = await fetch(path);
-      if (!response.ok) throw new Error('無法載入會議記錄字型');
+      if (!response.ok) throw new Error('無法載入 PDF 字型');
       return new Uint8Array(await response.arrayBuffer());
     }),
   );
@@ -62,12 +56,16 @@ export async function createMeetingMinutesPdf(
     fontBytes.set(part, offset);
     offset += part.length;
   }
+  return fontBytes;
+}
 
+// Lays out A4 pages top to bottom, titled with the meeting and a page-number footer.
+async function createMeetingPdfWriter(meeting: Meeting, documentLabel: string) {
   const document = await PDFDocument.create();
   document.registerFontkit(fontkit);
-  // Embed only the glyphs the minutes use; the full font would make every PDF about 19 MB.
-  const font = await document.embedFont(fontBytes, { subset: true });
-  document.setTitle(`${meeting.title} 會議記錄`);
+  // Embed only the glyphs the document uses; the full font would make every PDF about 19 MB.
+  const font = await document.embedFont(await loadFontBytes(), { subset: true });
+  document.setTitle(`${meeting.title} ${documentLabel}`);
   document.setLanguage('zh-TW');
 
   const [pageWidth, pageHeight] = PageSizes.A4;
@@ -125,14 +123,74 @@ export async function createMeetingMinutesPdf(
     y -= options.gap ?? 0;
   }
 
+  // Section headings such as「壹、報告事項」, with wrapped lines aligned after the number.
+  function drawHeading(text: string, suffix = '') {
+    ensureSpace(50);
+    y -= 5;
+    const { prefix } = splitAgendaNumberedText(text);
+    drawText(`${text}${suffix}`, {
+      size: HEADING_SIZE,
+      hangingIndent: font.widthOfTextAtSize(prefix, HEADING_SIZE),
+      gap: 5,
+    });
+  }
+
+  function save() {
+    pages.forEach((currentPage, index) => {
+      const footer = `${index + 1} / ${pages.length}`;
+      currentPage.drawText(footer, {
+        x: (pageWidth - font.widthOfTextAtSize(footer, 9)) / 2,
+        y: 25,
+        size: 9,
+        font,
+        color: rgb(0.4, 0.4, 0.4),
+      });
+    });
+    return document.save();
+  }
+
   addPage();
-  drawText(`${meeting.title} 會議記錄`, { size: TITLE_SIZE, gap: 5, center: true });
+  drawText(`${meeting.title} ${documentLabel}`, { size: TITLE_SIZE, gap: 5, center: true });
   drawText(`${formatTermLabel(meeting.session)}　${meeting.meetingTypeName}`, {
     size: HEADING_SIZE,
     gap: 13,
     center: true,
   });
 
+  return { font, ensureSpace, drawText, drawHeading, save };
+}
+
+export async function createMeetingAgendaPdf(
+  meeting: Meeting,
+  entries: AgendaEntry[],
+  proposals: Proposal[],
+): Promise<Uint8Array> {
+  const pdf = await createMeetingPdfWriter(meeting, '議程');
+  const lines = agendaLines(entries, proposals);
+  for (const [index, line] of lines.entries()) {
+    if (line.entry.kind === 'heading') {
+      pdf.drawHeading(line.text);
+    } else {
+      pdf.ensureSpace(BODY_SIZE * LINE_HEIGHT_RATIO);
+      const { prefix } = splitAgendaNumberedText(line.text);
+      pdf.drawText(line.text, {
+        indent: 12,
+        hangingIndent: pdf.font.widthOfTextAtSize(prefix, BODY_SIZE),
+        gap: lines[index + 1]?.entry.kind === 'heading' ? 0 : 4,
+      });
+    }
+  }
+  return pdf.save();
+}
+
+export async function createMeetingMinutesPdf(
+  meeting: Meeting,
+  entries: AgendaEntry[],
+  proposals: Proposal[],
+  decisions: MeetingDecision[],
+  closingTime: string,
+): Promise<Uint8Array> {
+  const pdf = await createMeetingPdfWriter(meeting, '會議記錄');
   const proposalDecisions = new Map(
     decisions
       .filter((item) => item.proposalId !== undefined)
@@ -144,9 +202,9 @@ export async function createMeetingMinutesPdf(
       .map((item) => [item.decisionKey!, item]),
   );
   function drawLabeled(label: string, text: string, prefix: string, gap = 0) {
-    drawText(`${label}${text}`, {
-      indent: 12 + font.widthOfTextAtSize(prefix, BODY_SIZE),
-      hangingIndent: font.widthOfTextAtSize(label, BODY_SIZE),
+    pdf.drawText(`${label}${text}`, {
+      indent: 12 + pdf.font.widthOfTextAtSize(prefix, BODY_SIZE),
+      hangingIndent: pdf.font.widthOfTextAtSize(label, BODY_SIZE),
       gap,
     });
   }
@@ -157,48 +215,39 @@ export async function createMeetingMinutesPdf(
   }
   for (const line of agendaLines(entries, proposals)) {
     if (line.entry.kind === 'heading') {
-      ensureSpace(50);
-      y -= 5;
       const closingLabel =
         line.entry.content.endsWith('、散會') && closingTime
           ? `（${closingTime.slice(0, 2)}時${closingTime.slice(3, 5)}分）`
           : '';
-      const { prefix } = splitAgendaNumberedText(line.text);
-      drawText(`${line.text}${closingLabel}`, {
-        size: HEADING_SIZE,
-        hangingIndent: font.widthOfTextAtSize(prefix, HEADING_SIZE),
-        gap: 5,
-      });
+      pdf.drawHeading(line.text, closingLabel);
     } else if (line.entry.kind === 'proposal') {
-      ensureSpace(52);
+      pdf.ensureSpace(52);
       const { prefix, content } = splitAgendaNumberedText(line.text);
       const subjectLabel = `${prefix}案由：`;
       const subject = `${subjectLabel}${content}`;
-      drawText(subject, {
+      pdf.drawText(subject, {
         indent: 12,
-        hangingIndent: font.widthOfTextAtSize(subjectLabel, BODY_SIZE),
+        hangingIndent: pdf.font.widthOfTextAtSize(subjectLabel, BODY_SIZE),
       });
       drawDecision(proposalDecisions.get(line.entry.proposalId!), prefix);
     } else {
-      ensureSpace(52);
+      pdf.ensureSpace(52);
       const { prefix } = splitAgendaNumberedText(line.text);
-      drawText(line.text, {
+      pdf.drawText(line.text, {
         indent: 12,
-        hangingIndent: font.widthOfTextAtSize(prefix, BODY_SIZE),
+        hangingIndent: pdf.font.widthOfTextAtSize(prefix, BODY_SIZE),
       });
       drawDecision(textDecisions.get(line.entry.decisionKey ?? ''), prefix);
     }
   }
+  return pdf.save();
+}
 
-  pages.forEach((currentPage, index) => {
-    const footer = `${index + 1} / ${pages.length}`;
-    currentPage.drawText(footer, {
-      x: (pageWidth - font.widthOfTextAtSize(footer, 9)) / 2,
-      y: 25,
-      size: 9,
-      font,
-      color: rgb(0.4, 0.4, 0.4),
-    });
-  });
-  return document.save();
+export function downloadPdfFile(bytes: Uint8Array, fileName: string) {
+  const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'application/pdf' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${fileName.replace(/[\\/:*?"<>|]/g, '_')}.pdf`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
 }

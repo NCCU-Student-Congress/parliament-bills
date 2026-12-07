@@ -3,7 +3,7 @@
     <div class="mb-5">
       <h2 class="text-xl font-bold">設定議程</h2>
       <p class="mt-1 text-sm text-gray-600">
-        選擇會議後拖曳項目排序或插入文字；修改後會自動儲存，並顯示在會議查詢。
+        選擇會議後拖曳項目排序或插入文字；修改後會自動儲存，並顯示在會議查詢，也可下載 PDF。
       </p>
     </div>
     <label class="mb-5 block font-semibold" for="agenda-meeting"
@@ -145,16 +145,28 @@
         </li>
       </ol>
       <p class="sr-only" role="status">{{ reorderNotice }}</p>
-      <div class="mt-6 flex items-center gap-3">
+      <div class="mt-6 flex flex-wrap items-center gap-3">
+        <LoadingButton
+          class="btn btn-primary"
+          type="button"
+          :loading="downloading"
+          loading-label="製作 PDF 中"
+          @click="downloadPdf"
+        >
+          下載 PDF
+        </LoadingButton>
         <NuxtLink
           :to="`/sessions/${selectedMeeting.session}/meetings/${selectedMeeting.id}`"
-          class="text-primary hover:underline"
+          class="btn btn-secondary"
           >查看會議頁</NuxtLink
         >
         <span v-if="saving" class="text-sm text-gray-600">儲存中...</span>
       </div>
       <p v-if="saveNotice" role="status" class="mt-3 text-sm text-green-700">{{ saveNotice }}</p>
       <p v-if="saveError" role="alert" class="mt-3 text-sm text-red-700">{{ saveError }}</p>
+      <p v-if="downloadError" role="alert" class="mt-3 text-sm text-red-700">
+        {{ downloadError }}
+      </p>
     </template>
   </section>
 </template>
@@ -179,6 +191,8 @@
   const loadError = ref('');
   const saveError = ref('');
   const saveNotice = ref('');
+  const downloading = ref(false);
+  const downloadError = ref('');
   const showInsertActions = ref(false);
   const dragIndex = ref(-1);
   const dragOffsetY = ref(0);
@@ -214,6 +228,7 @@
     loadError.value = '';
     saveError.value = '';
     saveNotice.value = '';
+    downloadError.value = '';
     loading.value = Boolean(id);
     if (!id) return;
     let cancelled = false;
@@ -290,6 +305,37 @@
   });
 
   defineExpose({ savePendingChanges });
+
+  async function downloadPdf() {
+    const id = meetingId.value;
+    if (!id || downloading.value) return;
+    downloadError.value = '';
+    downloading.value = true;
+    try {
+      // Print what the meeting page shows, so pending edits are saved before reading back.
+      if (!(await savePendingChanges()) || meetingId.value !== id) return;
+      const [latestProposals, latestAgenda] = await Promise.all([
+        $fetch<Proposal[]>(`/api/meetings/${id}/proposals`, FRESH_FETCH_OPTIONS),
+        $fetch<AgendaEntry[]>(`/api/meetings/${id}/agenda`, FRESH_FETCH_OPTIONS),
+      ]);
+      const meeting = props.meetings.find((item) => item.id === id);
+      if (!meeting || meetingId.value !== id) return;
+      const { createMeetingAgendaPdf, downloadPdfFile } = await import('~/utils/meetingPdf');
+      const bytes = await createMeetingAgendaPdf(
+        meeting,
+        normalizeAgenda(meeting, latestProposals, latestAgenda),
+        latestProposals,
+      );
+      if (meetingId.value !== id) return;
+      downloadPdfFile(bytes, `${meeting.title}-議程`);
+    } catch (error) {
+      if (meetingId.value === id) {
+        downloadError.value = error instanceof Error ? error.message : '下載失敗';
+      }
+    } finally {
+      downloading.value = false;
+    }
+  }
 
   function insertEntry(index: number) {
     const key = nextKey++;
