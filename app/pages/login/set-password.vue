@@ -32,7 +32,7 @@
     if (step.value === 'password') {
       return `請設定議案系統的登入密碼，至少 ${MIN_PASSWORD_LENGTH} 個字元。`;
     }
-    return '請輸入已登錄的人員信箱，我們會寄出驗證碼。第一次使用系統也請由此設定密碼。';
+    return '請輸入已登錄的人員信箱，我們會寄出驗證碼。';
   });
 
   async function postAuth(path: string, body: unknown, headers: Record<string, string> = {}) {
