@@ -1,5 +1,5 @@
 <template>
-  <div class="flex min-h-screen flex-col text-gray-950">
+  <div class="flex min-h-svh flex-col text-gray-950">
     <AppHeader />
 
     <main class="mx-auto w-full max-w-7xl flex-grow px-4 py-8 sm:py-10">

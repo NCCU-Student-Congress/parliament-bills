@@ -1,42 +1,47 @@
 <template>
   <div
-    class="bill-filter mb-6 rounded-xl border border-[#dcdce2] bg-white p-5 shadow-[0_10px_40px_rgba(0,0,36,0.05)]"
+    class="bill-filter mb-6 rounded-xl border border-[#dcdce2] bg-white px-5 py-3 shadow-[0_10px_40px_rgba(0,0,36,0.05)]"
   >
-    <h3
-      class="mb-4 flex cursor-pointer select-none items-center text-lg font-black text-[#12122b]"
-      @click="isCollapsed = !isCollapsed"
-    >
-      <span class="mr-2">篩選議案</span>
-      <svg
-        :class="['transition-transform', isCollapsed ? 'rotate-0' : 'rotate-180']"
-        width="20"
-        height="20"
-        fill="none"
-        viewBox="0 0 20 20"
+    <h3 class="text-lg font-black text-[#12122b]">
+      <button
+        type="button"
+        class="filter-toggle"
+        :aria-expanded="!isCollapsed"
+        @click="isCollapsed = !isCollapsed"
       >
-        <path
-          d="M6 8l4 4 4-4"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        />
-      </svg>
+        <span class="mr-2">篩選議案</span>
+        <svg
+          :class="['transition-transform', isCollapsed ? 'rotate-0' : 'rotate-180']"
+          width="20"
+          height="20"
+          fill="none"
+          viewBox="0 0 20 20"
+          aria-hidden="true"
+        >
+          <path
+            d="M6 8l4 4 4-4"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </button>
     </h3>
-    <div v-show="!isCollapsed">
+    <div v-show="!isCollapsed" class="mt-2 pb-2">
       <div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-        <div class="filter-group">
-          <label class="filter-label"> 關鍵字 </label>
+        <label class="filter-group">
+          <span class="filter-label"> 關鍵字 </span>
           <input
             v-model="localFilters.keyword"
             type="text"
             class="filter-control"
             placeholder="搜尋案由、說明、提案人"
           />
-        </div>
+        </label>
 
-        <div v-if="showCommittee" class="filter-group">
-          <label class="filter-label"> 委員會 </label>
+        <label v-if="showCommittee" class="filter-group">
+          <span class="filter-label"> 委員會 </span>
           <select v-model="localFilters.committeeId" class="filter-control">
             <option value="">全部委員會</option>
             <option
@@ -47,43 +52,43 @@
               {{ committee.name }}
             </option>
           </select>
-        </div>
+        </label>
 
-        <div class="filter-group">
-          <label class="filter-label"> 提案人 </label>
+        <label class="filter-group">
+          <span class="filter-label"> 提案人 </span>
           <input
             v-model="localFilters.proposer"
             type="text"
             class="filter-control"
             placeholder="請輸入提案人姓名"
           />
-        </div>
+        </label>
 
-        <div v-if="showMeeting" class="filter-group">
-          <label class="filter-label"> 排入會議 </label>
+        <label v-if="showMeeting" class="filter-group">
+          <span class="filter-label"> 排入會議 </span>
           <input
             v-model="localFilters.meeting"
             type="text"
             class="filter-control"
             placeholder="請輸入會議關鍵字"
           />
-        </div>
+        </label>
 
-        <div class="filter-group">
-          <label class="filter-label"> 提案日期起 </label>
+        <label class="filter-group">
+          <span class="filter-label"> 提案日期起 </span>
           <input v-model="localFilters.dateFrom" type="date" class="filter-control" />
-        </div>
+        </label>
 
-        <div class="filter-group">
-          <label class="filter-label"> 提案日期迄 </label>
+        <label class="filter-group">
+          <span class="filter-label"> 提案日期迄 </span>
           <input v-model="localFilters.dateTo" type="date" class="filter-control" />
-        </div>
+        </label>
       </div>
 
       <!-- 操作按鈕 -->
-      <div class="mt-6 flex justify-end space-x-3">
-        <button @click="clearFilters" class="btn btn-secondary">清除篩選</button>
-        <button @click="applyFilters" class="btn btn-primary">套用篩選</button>
+      <div class="mt-6 flex flex-wrap justify-end gap-3">
+        <button type="button" @click="clearFilters" class="btn btn-secondary">清除篩選</button>
+        <button type="button" @click="applyFilters" class="btn btn-primary">套用篩選</button>
       </div>
     </div>
   </div>
@@ -190,5 +195,20 @@
 
   .filter-control::placeholder {
     color: #5a5a70;
+  }
+
+  .filter-toggle {
+    display: flex;
+    width: 100%;
+    min-height: 2.75rem;
+    align-items: center;
+    text-align: start;
+  }
+
+  /* Below 16px, iOS Safari zooms the page when a field is focused. */
+  @media (max-width: 639px) {
+    .filter-control {
+      font-size: 1rem;
+    }
   }
 </style>

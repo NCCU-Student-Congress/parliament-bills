@@ -29,7 +29,7 @@
         </p>
         <button
           type="button"
-          class="rounded border px-3 py-1.5 text-sm font-semibold"
+          class="insert-action rounded border px-3 py-1.5 text-sm font-semibold"
           :class="
             showInsertActions
               ? 'border-[#12122b] bg-[#12122b] text-white'
@@ -44,7 +44,7 @@
       <button
         v-if="showInsertActions && !hasElectionSection"
         type="button"
-        class="mb-4 rounded border border-gray-400 px-3 py-1.5 text-sm font-semibold"
+        class="insert-action mb-4 rounded border border-gray-400 px-3 py-1.5 text-sm font-semibold"
         @click="addElectionText"
       >
         ＋插入選舉事項文字
@@ -103,9 +103,10 @@
                 class="control auto-resize-textarea"
               />
             </div>
-            <div v-if="entry.kind !== 'heading'" class="flex flex-col gap-1 text-sm">
+            <div v-if="entry.kind !== 'heading'" class="entry-actions">
               <button
                 type="button"
+                class="entry-action"
                 :disabled="!canMoveEntry(index, index - 1)"
                 aria-label="上移"
                 @click="moveEntry(index, index - 1)"
@@ -114,6 +115,7 @@
               </button>
               <button
                 type="button"
+                class="entry-action"
                 :disabled="!canMoveEntry(index, index + 1)"
                 aria-label="下移"
                 @click="moveEntry(index, index + 1)"
@@ -123,7 +125,7 @@
               <button
                 v-if="entry.kind === 'text'"
                 type="button"
-                class="text-red-700"
+                class="entry-action text-red-700"
                 aria-label="移除文字項目"
                 @click="removeEntry(index)"
               >
@@ -134,7 +136,7 @@
           <div v-if="showInsertActions" class="flex justify-center py-3">
             <button
               type="button"
-              class="rounded border border-dashed border-gray-300 bg-white px-3 py-1 text-sm font-semibold text-primary hover:border-primary hover:bg-red-50"
+              class="insert-action rounded border border-dashed border-gray-300 bg-white px-3 py-1 text-sm font-semibold text-primary hover:border-primary hover:bg-red-50"
               @click="insertEntry(index + 1)"
             >
               ＋在此處插入文字<span class="sr-only">，第 {{ index + 1 }} 項後</span>
@@ -512,6 +514,11 @@
     padding: 1.25rem;
     box-shadow: 0 10px 32px rgba(0, 0, 36, 0.05);
   }
+  @media (max-width: 639px) {
+    .admin-section {
+      padding: 1rem;
+    }
+  }
   .control {
     width: 100%;
     border: 1px solid #dcdce2;
@@ -522,6 +529,7 @@
   }
   .agenda-list {
     position: relative;
+    container-type: inline-size;
   }
   .agenda-entry {
     position: relative;
@@ -564,6 +572,47 @@
   }
   .is-dragging .drag-handle {
     cursor: grabbing;
+  }
+  .entry-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    font-size: 0.875rem;
+  }
+  /* A side column of touch-sized buttons leaves too little room for the text on phones. */
+  @container (width < 28rem) {
+    .agenda-card {
+      flex-wrap: wrap;
+    }
+    .entry-actions {
+      flex-basis: 100%;
+      flex-direction: row;
+      justify-content: flex-end;
+    }
+  }
+  .entry-action {
+    display: inline-flex;
+    min-width: 2rem;
+    min-height: 2rem;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+  }
+  .entry-action:hover:not(:disabled) {
+    background: #f5f5f7;
+  }
+  .entry-action:disabled {
+    opacity: 0.35;
+  }
+  @media (pointer: coarse) {
+    .drag-handle,
+    .entry-action {
+      min-width: 2.75rem;
+      min-height: 2.75rem;
+    }
+    .insert-action {
+      min-height: 2.75rem;
+    }
   }
   @media (forced-colors: active) {
     .agenda-entry.drop-before::before,

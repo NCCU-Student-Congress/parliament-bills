@@ -1,6 +1,6 @@
 <template>
   <div class="container mx-auto py-8 sm:px-4">
-    <nav class="mb-6">
+    <nav class="mb-6" aria-label="麵包屑">
       <ol class="flex items-center space-x-2 text-sm text-gray-600">
         <li>
           <NuxtLink to="/" class="hover:text-primary">首頁</NuxtLink>
@@ -28,7 +28,7 @@
 
     <form
       v-else
-      class="space-y-6 rounded-lg border border-gray-200 bg-white p-6 shadow-sm"
+      class="space-y-6 rounded-lg border border-gray-200 bg-white p-4 shadow-sm sm:p-6"
       @submit.prevent="submitBill"
     >
       <label class="block">
