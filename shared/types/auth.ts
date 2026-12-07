@@ -1,4 +1,4 @@
-export const permissionRoles = ['legislator', 'secretariat_admin'] as const;
+export const permissionRoles = ['legislator', 'secretariat_admin', 'agency'] as const;
 
 export type PermissionRole = (typeof permissionRoles)[number];
 

@@ -14,7 +14,7 @@ const TOO_LARGE_MESSAGE = `檔案不可超過 ${MAX_ATTACHMENT_FILE_SIZE / 1024 
 // Stores one file for a proposal that has not been saved yet. The proposal save then refers to the
 // returned key; uploads nobody attaches are swept later.
 export default defineEventHandler(async (event) => {
-  const session = await requireRole(event, ['legislator', 'secretariat_admin']);
+  const session = await requireRole(event, ['legislator', 'secretariat_admin', 'agency']);
 
   // The whole body is read into memory, so its size must be known and checked before reading it.
   // Browsers always send Content-Length for a FormData upload.

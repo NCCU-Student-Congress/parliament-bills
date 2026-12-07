@@ -19,7 +19,15 @@
       <p class="text-gray-600">提案送出後即為正式提案，由秘書處安排議案所屬會議。</p>
     </div>
 
+    <AgencyProposalForm
+      v-if="proposer?.role === 'agency'"
+      :committees="committees"
+      :sessions="sessions"
+      :agency-name="proposer.agencyName ?? ''"
+    />
+
     <form
+      v-else
       class="space-y-6 rounded-lg border border-gray-200 bg-white p-6 shadow-sm"
       @submit.prevent="submitBill"
     >

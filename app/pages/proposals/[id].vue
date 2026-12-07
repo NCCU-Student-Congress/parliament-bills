@@ -383,19 +383,19 @@
       .filter((paragraph) => paragraph.trim()),
   );
 
-  const displayFields: DisplayField[] = [
+  const displayFields = computed<DisplayField[]>(() => [
     { label: '案型', key: 'proposalTypeLabel' },
     { label: '會期', key: 'sessionLabel', editable: 'session' },
     { label: '委員會', key: 'committeeName', editable: 'committeeId' },
     { label: '提案日期', key: 'proposedAtLabel', editable: 'proposedAt' },
-    { label: '提案人', key: 'proposerName' },
+    { label: bill.value?.agencyId ? '提案單位' : '提案人', key: 'proposerName' },
     { label: '連署人', key: 'cosponsors' },
     { label: '排入會議', key: 'meetingTitles' },
     { label: '會議日期', key: 'meetingDates' },
     { label: '案由', key: 'subject', editable: 'subject', multiline: true },
     { label: '說明', key: 'description', editable: 'description', multiline: true },
     { label: '附件', key: 'attachments', editable: 'attachments' },
-  ];
+  ]);
 
   const seoDescription = computed(() => {
     const subject = bill.value?.subject ?? '';

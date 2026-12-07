@@ -13,5 +13,7 @@ export default defineEventHandler(async (event) => {
     name: session.name,
     email: session.email,
     role: session.role,
+    agencyId: session.agencyId,
+    agencyName: session.agencyName,
   };
 });

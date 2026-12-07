@@ -1,5 +1,6 @@
 import { createError } from 'h3';
 import type {
+  Agency,
   Committee,
   Meeting,
   MeetingOnlineLink,
@@ -31,11 +32,14 @@ interface CommitteeRow {
   updated_at: string;
 }
 
+type AgencyRow = CommitteeRow;
+
 interface UserRow {
   id: number;
   name: string;
   email: string;
   permission_role: PermissionRole;
+  agency_id: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -72,6 +76,7 @@ interface ProposalRow {
   proposed_at: string;
   proposer_id: number;
   proposer_name: string;
+  agency_id: number | null;
   subject: string;
   description: string;
   created_at: string;
@@ -128,6 +133,7 @@ interface UserInput {
   email?: unknown;
   permissionRole?: unknown;
   committeeIds?: unknown;
+  agencyId?: unknown;
 }
 
 interface NormalizedUserInput {
@@ -135,6 +141,7 @@ interface NormalizedUserInput {
   email: string;
   permissionRole: PermissionRole;
   committeeIds: number[];
+  agencyId: number | null;
 }
 
 const PROPOSAL_COLUMNS = `
@@ -145,7 +152,8 @@ const PROPOSAL_COLUMNS = `
   proposals.session,
   proposals.proposed_at,
   proposals.proposer_id,
-  proposers.name AS proposer_name,
+  COALESCE(agencies.name, proposers.name) AS proposer_name,
+  proposals.agency_id,
   proposals.subject,
   proposals.description,
   proposals.created_at,
@@ -281,6 +289,15 @@ function rowToCommittee(row: CommitteeRow): Committee {
   };
 }
 
+function rowToAgency(row: AgencyRow): Agency {
+  return {
+    id: row.id,
+    name: row.name,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
 function rowToUser(row: UserRow, committeeIds: number[]): User {
   return {
     id: row.id,
@@ -288,6 +305,7 @@ function rowToUser(row: UserRow, committeeIds: number[]): User {
     email: row.email,
     permissionRole: row.permission_role,
     committeeIds,
+    agencyId: row.agency_id,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -382,6 +400,7 @@ function rowToProposal(
     proposedAt: row.proposed_at,
     proposerId: row.proposer_id,
     proposerName: row.proposer_name,
+    agencyId: row.agency_id,
     meetings,
     subject: renderProposalText(row.subject, cosponsors),
     description: renderProposalText(row.description, cosponsors),
@@ -650,11 +669,21 @@ function normalizeUserInput(input: UserInput): NormalizedUserInput {
     throw createError({ statusCode: 400, statusMessage: 'Bad Request', message: '權限角色不正確' });
   }
 
+  const agencyId = permissionRole === 'agency' ? toPositiveInteger(input.agencyId) : null;
+  if (permissionRole === 'agency' && !agencyId) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: 'Bad Request',
+      message: '機關帳號須選擇所屬機關',
+    });
+  }
+
   return {
     name,
     email,
     permissionRole,
     committeeIds: permissionRole === 'legislator' ? committeeIds : [],
+    agencyId,
   };
 }
 
@@ -671,6 +700,22 @@ export function createProposalRepository(db: D1Database) {
         statusCode: 400,
         statusMessage: 'Bad Request',
         message: '找不到指定委員會',
+      });
+    }
+  };
+
+  const validateAgencyIds = async (agencyIds: number[]) => {
+    if (!agencyIds.length) return;
+    const placeholders = agencyIds.map(() => '?').join(', ');
+    const { results = [] } = await db
+      .prepare(`SELECT id FROM agencies WHERE id IN (${placeholders})`)
+      .bind(...agencyIds)
+      .all<{ id: number }>();
+    if (results.length !== agencyIds.length) {
+      throw createError({
+        statusCode: 400,
+        statusMessage: 'Bad Request',
+        message: '找不到指定機關',
       });
     }
   };
@@ -765,6 +810,103 @@ export function createProposalRepository(db: D1Database) {
     return results.map(rowToCommittee);
   };
 
+  const createAgency = async (input: { name?: unknown }) => {
+    const name = cleanString(input.name);
+
+    if (!name) {
+      throw createError({
+        statusCode: 400,
+        statusMessage: 'Bad Request',
+        message: '機關名稱為必填欄位',
+      });
+    }
+
+    const row = await db
+      .prepare(
+        `INSERT INTO agencies (name)
+         VALUES (?)
+         RETURNING id, name, created_at, updated_at`,
+      )
+      .bind(name)
+      .first<AgencyRow>();
+
+    if (!row) {
+      throw createError({
+        statusCode: 500,
+        statusMessage: 'Internal Server Error',
+        message: '機關寫入失敗',
+      });
+    }
+
+    return rowToAgency(row);
+  };
+
+  const updateAgency = async (id: number, input: { name?: unknown }) => {
+    const name = cleanString(input.name);
+
+    if (!name) {
+      throw createError({
+        statusCode: 400,
+        statusMessage: 'Bad Request',
+        message: '機關名稱為必填欄位',
+      });
+    }
+
+    const row = await db
+      .prepare(
+        `UPDATE agencies
+         SET name = ?,
+             updated_at = CURRENT_TIMESTAMP
+         WHERE id = ?
+         RETURNING id, name, created_at, updated_at`,
+      )
+      .bind(name, id)
+      .first<AgencyRow>();
+
+    if (!row) {
+      throw createError({
+        statusCode: 404,
+        statusMessage: 'Not Found',
+        message: '找不到指定機關',
+      });
+    }
+
+    return rowToAgency(row);
+  };
+
+  const deleteAgency = async (id: number) => {
+    const references = await db
+      .prepare(
+        `SELECT
+           (SELECT COUNT(*) FROM users WHERE agency_id = ?) AS user_count,
+           (SELECT COUNT(*) FROM proposals WHERE agency_id = ?) AS proposal_count`,
+      )
+      .bind(id, id)
+      .first<{ user_count: number; proposal_count: number }>();
+
+    if ((references?.user_count ?? 0) > 0 || (references?.proposal_count ?? 0) > 0) {
+      throw createError({
+        statusCode: 409,
+        statusMessage: 'Conflict',
+        message: '機關仍有帳號或議案，無法刪除',
+      });
+    }
+
+    return deleteById('agencies', id, '找不到指定機關');
+  };
+
+  const getAgencies = async () => {
+    const { results = [] } = await db
+      .prepare(
+        `SELECT id, name, created_at, updated_at
+         FROM agencies
+         ORDER BY name ASC`,
+      )
+      .all<AgencyRow>();
+
+    return results.map(rowToAgency);
+  };
+
   const createSession = async () => {
     const maxSession = await db
       .prepare('SELECT MAX(id) AS max_session FROM sessions')
@@ -848,10 +990,11 @@ export function createProposalRepository(db: D1Database) {
   const createUser = async (input: UserInput) => {
     const user = normalizeUserInput(input);
     await validateCommitteeIds(user.committeeIds);
+    await validateAgencyIds(user.agencyId ? [user.agencyId] : []);
     await db.batch([
       db
-        .prepare('INSERT INTO users (name, email, permission_role) VALUES (?, ?, ?)')
-        .bind(user.name, user.email, user.permissionRole),
+        .prepare('INSERT INTO users (name, email, permission_role, agency_id) VALUES (?, ?, ?, ?)')
+        .bind(user.name, user.email, user.permissionRole, user.agencyId),
       ...user.committeeIds.map((committeeId) =>
         db
           .prepare(
@@ -863,7 +1006,7 @@ export function createProposalRepository(db: D1Database) {
     ]);
     const row = await db
       .prepare(
-        'SELECT id, name, email, permission_role, created_at, updated_at FROM users WHERE email = ?',
+        'SELECT id, name, email, permission_role, agency_id, created_at, updated_at FROM users WHERE email = ?',
       )
       .bind(user.email)
       .first<UserRow>();
@@ -889,6 +1032,9 @@ export function createProposalRepository(db: D1Database) {
 
     const normalizedUsers = inputs.map(normalizeUserInput);
     await validateCommitteeIds([...new Set(normalizedUsers.flatMap((user) => user.committeeIds))]);
+    await validateAgencyIds([
+      ...new Set(normalizedUsers.flatMap((user) => (user.agencyId ? [user.agencyId] : []))),
+    ]);
     const inputEmailSet = new Set<string>();
     const duplicateInputEmails = new Set<string>();
 
@@ -924,8 +1070,10 @@ export function createProposalRepository(db: D1Database) {
     await db.batch(
       normalizedUsers.flatMap((user) => [
         db
-          .prepare('INSERT INTO users (name, email, permission_role) VALUES (?, ?, ?)')
-          .bind(user.name, user.email, user.permissionRole),
+          .prepare(
+            'INSERT INTO users (name, email, permission_role, agency_id) VALUES (?, ?, ?, ?)',
+          )
+          .bind(user.name, user.email, user.permissionRole, user.agencyId),
         ...user.committeeIds.map((committeeId) =>
           db
             .prepare(
@@ -939,7 +1087,7 @@ export function createProposalRepository(db: D1Database) {
 
     const { results: rows = [] } = await db
       .prepare(
-        `SELECT id, name, email, permission_role, created_at, updated_at
+        `SELECT id, name, email, permission_role, agency_id, created_at, updated_at
          FROM users
          WHERE email IN (${placeholders})`,
       )
@@ -955,6 +1103,7 @@ export function createProposalRepository(db: D1Database) {
   const updateUser = async (id: number, input: UserInput) => {
     const user = normalizeUserInput(input);
     await validateCommitteeIds(user.committeeIds);
+    await validateAgencyIds(user.agencyId ? [user.agencyId] : []);
     const existing = await db.prepare('SELECT id FROM users WHERE id = ?').bind(id).first();
     if (!existing) {
       throw createError({ statusCode: 404, statusMessage: 'Not Found', message: '找不到指定人員' });
@@ -966,10 +1115,11 @@ export function createProposalRepository(db: D1Database) {
          SET name = ?,
              email = ?,
              permission_role = ?,
+             agency_id = ?,
              updated_at = CURRENT_TIMESTAMP
          WHERE id = ?`,
         )
-        .bind(user.name, user.email, user.permissionRole, id),
+        .bind(user.name, user.email, user.permissionRole, user.agencyId, id),
       db.prepare('DELETE FROM user_committees WHERE user_id = ?').bind(id),
       ...user.committeeIds.map((committeeId) =>
         db
@@ -979,7 +1129,7 @@ export function createProposalRepository(db: D1Database) {
     ]);
     const row = await db
       .prepare(
-        'SELECT id, name, email, permission_role, created_at, updated_at FROM users WHERE id = ?',
+        'SELECT id, name, email, permission_role, agency_id, created_at, updated_at FROM users WHERE id = ?',
       )
       .bind(id)
       .first<UserRow>();
@@ -996,7 +1146,7 @@ export function createProposalRepository(db: D1Database) {
   const getUsers = async () => {
     const { results = [] } = await db
       .prepare(
-        `SELECT id, name, email, permission_role, created_at, updated_at
+        `SELECT id, name, email, permission_role, agency_id, created_at, updated_at
          FROM users
          ORDER BY name ASC`,
       )
@@ -1465,6 +1615,7 @@ export function createProposalRepository(db: D1Database) {
            FROM proposals
            LEFT JOIN committees ON committees.id = proposals.committee_id
            INNER JOIN users AS proposers ON proposers.id = proposals.proposer_id
+           LEFT JOIN agencies ON agencies.id = proposals.agency_id
            ${whereClause}
            ORDER BY proposals.proposed_at DESC, proposals.id DESC`,
         ),
@@ -1500,7 +1651,9 @@ export function createProposalRepository(db: D1Database) {
   const getAllBills = () => getProposals();
   const getSignableBills = () =>
     getProposals(
-      "WHERE NOT EXISTS (SELECT 1 FROM proposal_meetings WHERE proposal_id = proposals.id) AND proposals.proposal_type <> 'report'",
+      `WHERE NOT EXISTS (SELECT 1 FROM proposal_meetings WHERE proposal_id = proposals.id)
+         AND proposals.proposal_type <> 'report'
+         AND proposals.agency_id IS NULL`,
     );
 
   const getBillsByMeeting = (meetingId: number) =>
@@ -1550,9 +1703,9 @@ export function createProposalRepository(db: D1Database) {
     }
 
     const proposer = await db
-      .prepare('SELECT id, permission_role FROM users WHERE id = ?')
+      .prepare('SELECT id, permission_role, agency_id FROM users WHERE id = ?')
       .bind(proposal.proposerId)
-      .first<{ id: number; permission_role: string }>();
+      .first<{ id: number; permission_role: string; agency_id: number | null }>();
 
     if (!proposer) {
       throw createError({
@@ -1570,6 +1723,16 @@ export function createProposalRepository(db: D1Database) {
       });
     }
 
+    // An agency user always proposes for their agency; nobody else can propose as one.
+    const agencyId = proposer.permission_role === 'agency' ? proposer.agency_id : null;
+    if (proposer.permission_role === 'agency' && !agencyId) {
+      throw createError({
+        statusCode: 400,
+        statusMessage: 'Bad Request',
+        message: '機關帳號尚未設定所屬機關',
+      });
+    }
+
     await assertAttachableFiles(
       attachmentFileKeys(proposal.attachments),
       proposal.proposerId,
@@ -1584,9 +1747,10 @@ export function createProposalRepository(db: D1Database) {
            session,
            proposed_at,
            proposer_id,
+           agency_id,
            subject,
            description
-         ) VALUES (?, ?, ?, ?, ?, ?, ?)
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          RETURNING id`,
       )
       .bind(
@@ -1595,6 +1759,7 @@ export function createProposalRepository(db: D1Database) {
         proposal.session,
         proposal.proposedAt,
         proposal.proposerId,
+        agencyId,
         proposal.subject,
         proposal.description,
       )
@@ -1824,6 +1989,7 @@ export function createProposalRepository(db: D1Database) {
          WHERE proposals.id = ?
            AND NOT EXISTS (SELECT 1 FROM proposal_meetings WHERE proposal_id = proposals.id)
            AND proposals.proposal_type <> 'report'
+           AND proposals.agency_id IS NULL
            AND proposals.proposer_id <> users.id
            AND users.permission_role = 'legislator'
          ON CONFLICT(proposal_id, user_id) DO NOTHING`,
@@ -1838,6 +2004,14 @@ export function createProposalRepository(db: D1Database) {
 
     if (bill.proposalType === 'report') {
       throw createError({ statusCode: 403, statusMessage: 'Forbidden', message: '報告案不可連署' });
+    }
+
+    if (bill.agencyId !== null) {
+      throw createError({
+        statusCode: 403,
+        statusMessage: 'Forbidden',
+        message: '機關提案不開放連署',
+      });
     }
 
     if (bill.cosponsors.some((cosponsor) => cosponsor.userId === userId)) {
@@ -1928,6 +2102,10 @@ export function createProposalRepository(db: D1Database) {
     updateCommittee,
     deleteCommittee,
     getCommittees,
+    createAgency,
+    updateAgency,
+    deleteAgency,
+    getAgencies,
     createSession,
     deleteSession,
     getSessions,

@@ -9,7 +9,9 @@
       </p>
       <ProposalTypePill :proposal-type="bill.proposalType" class="mb-3" />
       <div class="text-sm font-semibold leading-relaxed text-[#12122b]">
-        <p><strong>提案人：</strong>{{ bill.proposerName }}</p>
+        <p>
+          <strong>{{ bill.agencyId ? '提案單位' : '提案人' }}：</strong>{{ bill.proposerName }}
+        </p>
       </div>
       <div class="mt-1 text-sm font-semibold text-[#12122b]">
         <p v-if="confirmedCosponsors.length">

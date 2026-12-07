@@ -42,6 +42,7 @@ export default defineEventHandler(async (event) => {
     ...user,
     permissionRole: body?.permissionRole,
     committeeIds: body?.committeeIds,
+    agencyId: body?.agencyId,
   }));
   const billService = useBillService(event);
   const createdUsers = await billService.createUsers(users);

@@ -6,6 +6,8 @@ export interface SecretariatSessionResponse {
   name?: string;
   email?: string;
   role?: PermissionRole;
+  agencyId?: number | null;
+  agencyName?: string | null;
 }
 
 // The latest session check in this browser tab. The header refreshes it on every page and the

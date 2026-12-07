@@ -9,7 +9,10 @@ supported.
 - `committees` stores committee names.
 - `users` stores people who can propose or cosign, including imported historical people. Email is
   required and unique; historical people without a real address use a unique `.invalid` address.
-  `permission_role` is `legislator` or `secretariat_admin`.
+  `permission_role` is `legislator`, `secretariat_admin` or `agency`. An `agency` user has exactly
+  one `agency_id`; other roles have none.
+- `agencies` stores agency names, such as the student association. Agency users propose in its
+  name. An agency referenced by a user or proposal cannot be deleted.
 - `user_committees` links users and committees with a composite primary key. Membership is currently
   used by the admin UI, not for authorization. Deleting a committee or user removes its memberships.
 - `auth_login_tokens` stores hashed, single-use magic-link tokens associated with a user. A token's
@@ -22,7 +25,9 @@ supported.
   historical name snapshot, retained when a committee is renamed or deleted. It has no proposal
   deadline; scheduling a proposal is what closes it.
 - `proposals` belongs to a session, optionally to a committee, and has one proposer. The type is
-  `discussion`, `report`, or `election`. There is no draft state.
+  `discussion`, `report`, or `election`. There is no draft state. `agency_id` records the agency
+  of an agency user's proposal when it was submitted; such a proposal shows the agency instead of
+  its submitter and cannot be cosigned.
 - `proposal_meetings` links a proposal to zero or more meetings. The application requires matching
   session and committee on both sides. A meeting with assigned proposals must be unscheduled before
   deletion.

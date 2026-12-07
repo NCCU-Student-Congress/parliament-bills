@@ -1,5 +1,5 @@
 export default defineEventHandler(async (event) => {
-  const session = await requireRole(event, ['legislator', 'secretariat_admin']);
+  const session = await requireRole(event, ['legislator', 'secretariat_admin', 'agency']);
 
   const body = await readBody(event);
   if (body && Object.prototype.hasOwnProperty.call(body, 'cosponsorIds')) {

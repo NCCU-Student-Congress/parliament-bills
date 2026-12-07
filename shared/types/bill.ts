@@ -20,12 +20,21 @@ export interface Committee {
   updatedAt?: string;
 }
 
+export interface Agency {
+  id: number;
+  name: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface User {
   id: number;
   name: string;
   email: string;
   permissionRole: PermissionRole;
   committeeIds: number[];
+  // Set exactly for agency users.
+  agencyId: number | null;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -120,7 +129,9 @@ export interface Proposal {
   session: number;
   proposedAt: string;
   proposerId: number;
+  // An agency proposal shows the agency here instead of the person who submitted it.
   proposerName: string;
+  agencyId: number | null;
   meetings: ProposalMeeting[];
   subject: string;
   description: string;

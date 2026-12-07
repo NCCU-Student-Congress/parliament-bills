@@ -118,7 +118,7 @@ export async function readAuthSession(event: H3Event): Promise<AuthSession | nul
     if (session.exp <= Date.now()) return null;
     if (!Number.isInteger(session.userId) || session.userId < 0) return null;
     if (typeof session.email !== 'string' || !session.email) return null;
-    if (session.role !== 'legislator' && session.role !== 'secretariat_admin') return null;
+    if (!isPermissionRole(session.role)) return null;
 
     return session;
   } catch {
@@ -147,14 +147,28 @@ export function clearAuthSessionCookie(event: H3Event) {
 // The cookie only proves who logged in; the users row decides whether that person still has access.
 export async function readCurrentSession(
   event: H3Event,
-): Promise<(AuthSession & { name: string }) | null> {
+): Promise<
+  (AuthSession & { name: string; agencyId: number | null; agencyName: string | null }) | null
+> {
   const session = await readAuthSession(event);
   if (!session) return null;
 
   const user = await useD1Database(event)
-    .prepare('SELECT name, email, permission_role FROM users WHERE id = ? LIMIT 1')
+    .prepare(
+      `SELECT users.name, users.email, users.permission_role, users.agency_id,
+              agencies.name AS agency_name
+       FROM users
+       LEFT JOIN agencies ON agencies.id = users.agency_id
+       WHERE users.id = ? LIMIT 1`,
+    )
     .bind(session.userId)
-    .first<{ name: string; email: string; permission_role: string }>();
+    .first<{
+      name: string;
+      email: string;
+      permission_role: string;
+      agency_id: number | null;
+      agency_name: string | null;
+    }>();
 
   if (
     !user ||
@@ -165,7 +179,14 @@ export async function readCurrentSession(
     return null;
   }
 
-  return { ...session, name: user.name, email: user.email, role: user.permission_role };
+  return {
+    ...session,
+    name: user.name,
+    email: user.email,
+    role: user.permission_role,
+    agencyId: user.agency_id,
+    agencyName: user.agency_name,
+  };
 }
 
 export async function requireRole(event: H3Event, roles: PermissionRole[]) {
