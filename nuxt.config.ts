@@ -34,6 +34,9 @@ export default defineNuxtConfig({
   },
   nitro: {
     preset: 'cloudflare_module',
+    // Nitro drops imports of packages it does not know to have side effects, and this polyfill
+    // works only by setting globals. See server/plugins/reflect-metadata.ts.
+    moduleSideEffects: ['reflect-metadata/'],
     cloudflare: {
       deployConfig: true,
       nodeCompat: true,

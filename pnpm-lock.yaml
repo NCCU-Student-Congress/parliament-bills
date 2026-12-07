@@ -32,6 +32,9 @@ importers:
       pdf-lib:
         specifier: ^1.17.1
         version: 1.17.1
+      reflect-metadata:
+        specifier: 0.2.2
+        version: 0.2.2
       vue:
         specifier: ^3.5.38
         version: 3.5.38(typescript@6.0.3)
