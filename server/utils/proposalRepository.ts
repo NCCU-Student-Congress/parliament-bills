@@ -398,7 +398,8 @@ function rowToProposal(
     committeeName: row.committee_name ?? '無（大會）',
     session: row.session,
     proposedAt: row.proposed_at,
-    proposerId: row.proposer_id,
+    // The id would let anyone match the submitter with their own earlier proposals.
+    proposerId: row.agency_id === null ? row.proposer_id : null,
     proposerName: row.proposer_name,
     agencyId: row.agency_id,
     meetings,

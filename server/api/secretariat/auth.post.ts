@@ -71,6 +71,7 @@ export default defineEventHandler(async (event) => {
            VALUES (?, ?, 'secretariat_admin')
            ON CONFLICT(email) DO UPDATE SET
              permission_role = 'secretariat_admin',
+             agency_id = NULL,
              updated_at = CURRENT_TIMESTAMP`,
         )
         .bind('開發管理員', targetEmail),

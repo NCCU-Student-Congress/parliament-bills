@@ -128,8 +128,8 @@ export interface Proposal {
   committeeName: string;
   session: number;
   proposedAt: string;
-  proposerId: number;
-  // An agency proposal shows the agency here instead of the person who submitted it.
+  // An agency proposal shows the agency instead of the person who submitted it, and hides their id.
+  proposerId: number | null;
   proposerName: string;
   agencyId: number | null;
   meetings: ProposalMeeting[];
