@@ -35,10 +35,33 @@ export TMPDIR=/tmp
 # Data only: the remote schema comes from `wrangler d1 migrations apply`, which also records the
 # migrations so later ones apply cleanly.
 pnpm exec wrangler d1 export "$DB" --local --no-schema --output "$work/export.sql" >/dev/null
+# Remote import checks foreign keys before the whole file is in, despite the export's
+# `PRAGMA defer_foreign_keys`, so parents must come before children. The export keeps tables in
+# creation order (agencies after users), so sort them by depth in the foreign key graph instead.
+tables=$(sqlite3 "$d1_sqlite" "
+  WITH RECURSIVE
+    tbl(name) AS (SELECT name FROM sqlite_master WHERE type = 'table'),
+    edges(child, parent) AS (
+      SELECT t.name, f.\"table\" FROM tbl t, pragma_foreign_key_list(t.name) f
+      WHERE f.\"table\" <> t.name),
+    depth(name, d) AS (
+      SELECT name, 0 FROM tbl
+      UNION ALL SELECT e.child, depth.d + 1 FROM depth JOIN edges e ON e.parent = depth.name)
+  SELECT name FROM depth GROUP BY name ORDER BY max(d), name;" | grep -Evx "$SKIP_TABLES")
+# Each row is one line: the export writes newlines inside values as char(10).
 {
-  grep -Ev "^INSERT INTO \"($SKIP_TABLES)\"" "$work/export.sql"
+  grep '^PRAGMA ' "$work/export.sql"
+  for table in $tables; do
+    grep -F "INSERT INTO \"$table\" " "$work/export.sql" || true
+  done
   echo "UPDATE users SET failed_login_count = 0, login_locked_until = NULL;"
 } >"$work/data.sql"
+exported=$(grep -Evc "^PRAGMA |^INSERT INTO \"($SKIP_TABLES)\" " "$work/export.sql")
+written=$(grep -c '^INSERT INTO ' "$work/data.sql")
+[[ "$exported" == "$written" ]] || {
+  echo "Reordering kept $written of $exported rows" >&2
+  exit 1
+}
 
 # Only objects that an attachment_files row points at; uploads replaced locally are left behind.
 sqlite3 -separator $'\t' "$r2_sqlite" "
