@@ -1584,7 +1584,7 @@
   /* Options flow into as many columns as fit, so the list never needs its own scrollbar. */
   .checkbox-list {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(12rem, 100%), 1fr));
     gap: 0.45rem 1rem;
     border: 1px solid #dcdce2;
     border-radius: 8px;
