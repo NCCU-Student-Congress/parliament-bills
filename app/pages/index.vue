@@ -33,29 +33,6 @@
     </section>
 
     <MeetingCalendar class="mt-4 lg:flex-1" :meetings="meetings ?? []" :pending="meetingsPending" />
-
-    <!-- 統計資訊 (維護中) -->
-    <!-- <div class="mt-12 bg-gray-50 rounded-lg p-8">
-      <h2 class="text-2xl font-bold text-gray-900 mb-6 text-center">
-        系統統計(維護中)
-      </h2>
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div class="text-center">
-          <div class="text-3xl font-bold text-secondary mb-2">{{ stats.totalBills }}</div>
-          <div class="text-gray-600">總議案數</div>
-        </div>
-        <div class="text-center">
-          <div class="text-3xl font-bold text-secondary mb-2">
-            {{ formatTermLabel(getCurrentTerm()) }}
-          </div>
-          <div class="text-gray-600">目前會期</div>
-        </div>
-        <div class="text-center">
-          <div class="text-3xl font-bold text-secondary mb-2">{{ stats.thisTermBills }}</div>
-          <div class="text-gray-600">本屆議案數</div>
-        </div>
-      </div>
-    </div>-->
   </div>
 </template>
 
@@ -81,29 +58,17 @@
     ],
   });
 
-  // A failed meeting load leaves the calendar empty instead of failing the home page.
-  const { data: meetings, pending: meetingsPending } =
-    await usePrefetchableFetch('/api/meetings/scheduled');
+  // A failed load leaves the calendar empty or a count as a dash instead of failing the home page.
+  const [{ data: meetings, pending: meetingsPending }, { data: stats }] = await Promise.all([
+    usePrefetchableFetch('/api/meetings/scheduled'),
+    usePrefetchableFetch('/api/bills/stats'),
+  ]);
 
-  // 統計資料；載入前顯示破折號，避免先閃出 0
-  const stats = ref(null);
   const statTiles = computed(() => [
     { label: '目前會期', value: formatTermCode(getCurrentTerm()) },
     { label: '議案總數', value: stats.value?.totalBills ?? '–' },
-    { label: '本屆議案', value: stats.value?.thisTermBills ?? '–' },
+    { label: '本期議案', value: stats.value?.currentTermBills ?? '–' },
   ]);
-
-  // 載入統計資料
-  onMounted(async () => {
-    try {
-      const { data } = await $fetch('/api/bills/stats');
-      if (data) {
-        stats.value = data;
-      }
-    } catch (error) {
-      console.error('載入統計資料失敗:', error);
-    }
-  });
 
   import { formatTermCode, getCurrentTerm } from '../../shared/utils/term.js';
 </script>

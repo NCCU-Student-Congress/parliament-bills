@@ -2,7 +2,8 @@ import { parseTermCode } from '~~/shared/utils/term';
 
 // The API calls each public page makes on load, so they can start while its link is only visible.
 function apiUrlsForPage(pathname: string): string[] {
-  if (pathname === '/' || pathname === '/sessions') return ['/api/meetings/scheduled'];
+  if (pathname === '/') return ['/api/meetings/scheduled', '/api/bills/stats'];
+  if (pathname === '/sessions') return ['/api/meetings/scheduled'];
 
   const meeting = pathname.match(/^\/sessions\/([^/]+)\/meetings\/(\d+)$/);
   if (meeting) {
