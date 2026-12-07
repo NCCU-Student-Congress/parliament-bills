@@ -181,7 +181,7 @@
   import { parseTermCode, getCurrentTerm } from '~~/shared/utils/term';
   import { COSPONSOR_COUNT_TOKEN } from '~~/shared/utils/proposalText';
   import { vAutoResize } from '~/utils/autoResizeTextarea';
-  import { attachmentRowsToInput, createAttachmentRow } from '~/utils/attachmentRows';
+  import { attachmentRowsToInput, type AttachmentRow } from '~/utils/attachmentRows';
   import type { Bill, Committee, ProposalInput, ProposalType, Session } from '~~/shared/types/bill';
   import { proposalTypes, proposalTypeLabels } from '~~/shared/types/bill';
 
@@ -234,7 +234,7 @@
     input.setSelectionRange(cursor, cursor);
   }
 
-  const attachmentRows = ref([createAttachmentRow()]);
+  const attachmentRows = ref<AttachmentRow[]>([]);
   const isUploadingAttachments = computed(() => attachmentRows.value.some((row) => row.uploading));
   const isSubmitting = ref(false);
   const errorMessage = ref('');
