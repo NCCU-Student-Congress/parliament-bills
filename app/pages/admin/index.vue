@@ -1581,11 +1581,11 @@
     color: #5a5a70;
   }
 
+  /* Options flow into as many columns as fit, so the list never needs its own scrollbar. */
   .checkbox-list {
     display: grid;
-    max-height: 12rem;
-    gap: 0.45rem;
-    overflow-y: auto;
+    grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+    gap: 0.45rem 1rem;
     border: 1px solid #dcdce2;
     border-radius: 8px;
     background: #fff;
