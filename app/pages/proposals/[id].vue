@@ -225,19 +225,13 @@
                   <button
                     v-else
                     type="button"
-                    class="rounded-lg p-3 text-gray-600 hover:bg-gray-100 disabled:opacity-50 sm:p-2"
-                    :disabled="
-                      isSaving ||
-                      editingField !== null ||
-                      (bill.meetings.length > 0 &&
-                        (field.editable === 'session' || field.editable === 'committeeId'))
-                    "
-                    :aria-label="`編輯${field.label}`"
-                    :title="
-                      bill.meetings.length > 0 &&
-                      (field.editable === 'session' || field.editable === 'committeeId')
-                        ? '請先到議案排案取消排入會議'
-                        : undefined
+                    class="rounded-lg p-3 text-gray-600 hover:bg-gray-100 disabled:opacity-50 aria-disabled:opacity-50 sm:p-2"
+                    :disabled="isSaving || editingField !== null"
+                    :aria-disabled="isLockedBySchedule(field.editable) || undefined"
+                    :aria-label="
+                      isLockedBySchedule(field.editable)
+                        ? `編輯${field.label}（${SCHEDULED_LOCK_MESSAGE}）`
+                        : `編輯${field.label}`
                     "
                     @click="startEditing(field.editable)"
                   >
@@ -281,12 +275,7 @@
       </div>
     </div>
 
-    <div
-      v-if="showCopySuccess"
-      class="fixed bottom-4 right-4 z-50 rounded-lg bg-green-500 px-4 py-2 text-white shadow-lg print:hidden"
-    >
-      連結已複製到剪貼簿
-    </div>
+    <AppToast ref="toast" />
   </div>
 </template>
 
@@ -450,9 +439,23 @@
     return normalizeAttachmentUrl(value) ?? '#';
   }
 
+  // Session and committee must match the meetings a proposal is scheduled into.
+  const SCHEDULED_LOCK_MESSAGE = '已排入會議，請先到議案排案取消排入會議';
+  const toast = ref<{
+    show: (message: string, tone?: 'info' | 'success' | 'error') => void;
+  } | null>(null);
+
+  function isLockedBySchedule(field: ProposalEditableField | undefined) {
+    return Boolean(bill.value?.meetings.length) && (field === 'session' || field === 'committeeId');
+  }
+
   function startEditing(field: ProposalEditableField | undefined) {
     if (!bill.value || !field || !isSecretariat.value || editingField.value !== null) return;
-    if (bill.value.meetings.length > 0 && (field === 'session' || field === 'committeeId')) return;
+    // A tooltip never shows on touch screens, so the reason appears as a toast instead.
+    if (isLockedBySchedule(field)) {
+      toast.value?.show(SCHEDULED_LOCK_MESSAGE);
+      return;
+    }
 
     actionError.value = '';
     editingField.value = field;
@@ -538,21 +541,12 @@
     }
   }
 
-  const showCopySuccess = ref(false);
-
   function copyUrl() {
     if (typeof window === 'undefined') return;
     navigator.clipboard
       .writeText(window.location.href)
-      .then(() => {
-        showCopySuccess.value = true;
-        setTimeout(() => {
-          showCopySuccess.value = false;
-        }, 2000);
-      })
-      .catch(() => {
-        alert('複製連結失敗，請手動複製。');
-      });
+      .then(() => toast.value?.show('連結已複製到剪貼簿', 'success'))
+      .catch(() => toast.value?.show('複製連結失敗，請手動複製。', 'error'));
   }
 </script>
 
