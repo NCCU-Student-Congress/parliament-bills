@@ -54,8 +54,12 @@
     </div>
 
     <div class="flex flex-wrap gap-2">
-      <button type="button" :class="actionClass" @click="addLink">＋ 新增連結</button>
-      <button type="button" :class="actionClass" @click="fileInput?.click()">＋ 上傳檔案</button>
+      <button type="button" :class="actionClass" :disabled="isFull" @click="addLink">
+        ＋ 新增連結
+      </button>
+      <button type="button" :class="actionClass" :disabled="isFull" @click="fileInput?.click()">
+        ＋ 上傳檔案
+      </button>
       <input
         ref="fileInput"
         type="file"
@@ -67,14 +71,14 @@
     </div>
     <p class="text-sm text-gray-500">
       可上傳 PDF、Word、Excel、PowerPoint、ODF 文件、PNG、JPG、WebP、TXT 或 CSV，單檔
-      {{ MAX_FILE_SIZE_MB }} MB 以內。
+      {{ MAX_FILE_SIZE_MB }} MB 以內，最多 {{ MAX_ATTACHMENTS }} 個附件。
     </p>
     <p v-if="uploadError" class="text-sm text-red-700" role="alert">{{ uploadError }}</p>
   </div>
 </template>
 
 <script setup lang="ts">
-  import { ref } from 'vue';
+  import { computed, ref } from 'vue';
   import { PaperClipIcon } from '@heroicons/vue/24/outline';
   import type { ProposalAttachmentFile } from '~~/shared/types/bill';
   import { normalizeAttachmentUrl } from '~~/shared/utils/attachment';
@@ -97,12 +101,15 @@
   const MAX_ATTACHMENTS = 20;
   const MAX_FILE_SIZE_MB = MAX_ATTACHMENT_FILE_SIZE / 1024 / 1024;
   const actionClass =
-    'inline-flex items-center rounded-lg border border-primary px-3 py-2 text-sm font-semibold text-primary hover:bg-primary hover:text-white';
+    'inline-flex items-center rounded-lg border border-primary px-3 py-2 text-sm font-semibold text-primary hover:bg-primary hover:text-white disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-primary';
 
   const fileInput = ref<HTMLInputElement | null>(null);
   const uploadError = ref('');
 
+  const isFull = computed(() => rows.value.length >= MAX_ATTACHMENTS);
+
   function addLink() {
+    if (isFull.value) return;
     rows.value.push(createAttachmentRow());
   }
 
