@@ -35,6 +35,7 @@ export interface User {
   committeeIds: number[];
   // Set exactly for agency users.
   agencyId: number | null;
+  hasPassword: boolean;
   createdAt?: string;
   updatedAt?: string;
 }

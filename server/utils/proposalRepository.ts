@@ -42,7 +42,17 @@ interface UserRow {
   agency_id: number | null;
   created_at: string;
   updated_at: string;
+  has_password: number;
 }
+
+// A user has a password once they finish the welcome or reset link.
+const USER_COLUMNS = `id, name, email, permission_role, agency_id, created_at, updated_at,
+  EXISTS (
+    SELECT 1 FROM auth_accounts
+    WHERE auth_accounts.user_id = users.id
+      AND auth_accounts.provider_id = 'credential'
+      AND auth_accounts.password IS NOT NULL
+  ) AS has_password`;
 
 interface SessionRow {
   id: number;
@@ -306,6 +316,7 @@ function rowToUser(row: UserRow, committeeIds: number[]): User {
     permissionRole: row.permission_role,
     committeeIds,
     agencyId: row.agency_id,
+    hasPassword: Boolean(row.has_password),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -1006,9 +1017,7 @@ export function createProposalRepository(db: D1Database) {
       ),
     ]);
     const row = await db
-      .prepare(
-        'SELECT id, name, email, permission_role, agency_id, created_at, updated_at FROM users WHERE email = ?',
-      )
+      .prepare(`SELECT ${USER_COLUMNS} FROM users WHERE email = ?`)
       .bind(user.email)
       .first<UserRow>();
     if (!row) {
@@ -1088,7 +1097,7 @@ export function createProposalRepository(db: D1Database) {
 
     const { results: rows = [] } = await db
       .prepare(
-        `SELECT id, name, email, permission_role, agency_id, created_at, updated_at
+        `SELECT ${USER_COLUMNS}
          FROM users
          WHERE email IN (${placeholders})`,
       )
@@ -1129,9 +1138,7 @@ export function createProposalRepository(db: D1Database) {
       ),
     ]);
     const row = await db
-      .prepare(
-        'SELECT id, name, email, permission_role, agency_id, created_at, updated_at FROM users WHERE id = ?',
-      )
+      .prepare(`SELECT ${USER_COLUMNS} FROM users WHERE id = ?`)
       .bind(id)
       .first<UserRow>();
 
@@ -1147,7 +1154,7 @@ export function createProposalRepository(db: D1Database) {
   const getUsers = async () => {
     const { results = [] } = await db
       .prepare(
-        `SELECT id, name, email, permission_role, agency_id, created_at, updated_at
+        `SELECT ${USER_COLUMNS}
          FROM users
          ORDER BY name ASC`,
       )

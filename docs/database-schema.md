@@ -15,8 +15,14 @@ supported.
   name. An agency referenced by a user or proposal cannot be deleted.
 - `user_committees` links users and committees with a composite primary key. Membership is currently
   used by the admin UI, not for authorization. Deleting a committee or user removes its memberships.
-- `auth_login_tokens` stores hashed, single-use magic-link tokens associated with a user. A token's
-  email is read from the user; it is not duplicated in the token row.
+- `users` also carries the Better Auth user columns (`email_verified`, `image`) and the password
+  lockout state: `failed_login_count` counts consecutive wrong passwords, and ten of them set
+  `login_locked_until` 15 minutes ahead.
+- `auth_sessions`, `auth_accounts`, `auth_verifications` and `auth_rate_limits` belong to Better
+  Auth. A user's password hash lives in their `auth_accounts` row with `provider_id = 'credential'`;
+  a user without one has not set a password yet. `auth_verifications` holds welcome and password
+  reset links under a hashed identifier, with the user id as `value`. Deleting a user removes their
+  sessions and accounts.
 
 ## Sessions and proposals
 

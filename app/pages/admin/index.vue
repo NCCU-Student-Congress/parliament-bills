@@ -436,6 +436,7 @@
                 <th>Email</th>
                 <th>權限</th>
                 <th>委員會</th>
+                <th>密碼</th>
                 <th>操作</th>
               </tr>
             </thead>
@@ -445,8 +446,18 @@
                 <td data-label="Email">{{ user.email }}</td>
                 <td data-label="權限">{{ getRoleLabel(user) }}</td>
                 <td data-label="委員會">{{ getCommitteeNames(user.committeeIds) }}</td>
+                <td data-label="密碼">{{ user.hasPassword ? '已設定' : '未設定' }}</td>
                 <td data-label="操作">
                   <div class="row-actions">
+                    <button
+                      class="icon-action"
+                      type="button"
+                      :aria-label="`重寄歡迎信給 ${user.name}`"
+                      :title="`重寄歡迎信給 ${user.name}`"
+                      @click="resendWelcomeEmail(user)"
+                    >
+                      <EnvelopeIcon class="h-5 w-5" aria-hidden="true" />
+                    </button>
                     <button
                       class="icon-action"
                       type="button"
@@ -469,10 +480,10 @@
                 </td>
               </tr>
               <tr v-if="usersLoading">
-                <td colspan="5" class="loading-cell"><LoadingSpinner /></td>
+                <td colspan="6" class="loading-cell"><LoadingSpinner /></td>
               </tr>
               <tr v-else-if="users.length === 0">
-                <td colspan="5" class="empty-cell">尚無人員</td>
+                <td colspan="6" class="empty-cell">尚無人員</td>
               </tr>
             </tbody>
           </table>
@@ -740,7 +751,7 @@
 </template>
 
 <script setup lang="ts">
-  import { PencilIcon, TrashIcon } from '@heroicons/vue/24/outline';
+  import { EnvelopeIcon, PencilIcon, TrashIcon } from '@heroicons/vue/24/outline';
   import { vAutoResize } from '~/utils/autoResizeTextarea';
   import { computed, reactive, ref, watch, type Ref } from 'vue';
   import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router';
@@ -1051,11 +1062,15 @@
     };
     const url = editingUserId.value === null ? '/api/users' : `/api/users/${editingUserId.value}`;
     const method = editingUserId.value === null ? 'POST' : 'PUT';
-    const result = await requestJson<User>(url, method, payload);
+    const result = await requestJson<User & { welcomeEmailFailed?: boolean }>(url, method, payload);
     if (!result) return;
 
     resetUserForm();
-    notice.value = method === 'POST' ? '已新增人員' : '已更新人員';
+    if (result.welcomeEmailFailed) {
+      errorMessage.value = '已新增人員，但歡迎信寄送失敗，請稍後在成員名單重寄。';
+    } else {
+      notice.value = method === 'POST' ? '已新增人員並寄出歡迎信' : '已更新人員';
+    }
     await refreshAll();
   }
 
@@ -1067,12 +1082,36 @@
         bulkUserForm.permissionRole === 'legislator' ? bulkUserForm.committeeIds.map(Number) : [],
       agencyId: bulkUserForm.permissionRole === 'agency' ? Number(bulkUserForm.agencyId) : null,
     };
-    const result = await requestJson<{ users: User[] }>('/api/users/bulk', 'POST', payload);
+    const result = await requestJson<{ users: User[]; welcomeEmailFailed: string[] }>(
+      '/api/users/bulk',
+      'POST',
+      payload,
+    );
     if (!result) return;
 
     resetBulkUserForm();
-    notice.value = `已新增 ${result.users.length} 位人員`;
+    if (result.welcomeEmailFailed.length) {
+      errorMessage.value = `已新增 ${result.users.length} 位人員，但以下信箱的歡迎信寄送失敗，請稍後在成員名單重寄：${result.welcomeEmailFailed.join('、')}`;
+    } else {
+      notice.value = `已新增 ${result.users.length} 位人員並寄出歡迎信`;
+    }
     await refreshAll();
+  }
+
+  async function resendWelcomeEmail(user: User) {
+    const prompt = user.hasPassword
+      ? `${user.name} 已設定密碼。仍要重寄歡迎信嗎？信中連結可用來重設密碼。`
+      : `確定要重寄歡迎信給 ${user.name} 嗎？`;
+    if (typeof window !== 'undefined' && !window.confirm(prompt)) return;
+
+    const result = await requestJson<{ sent: boolean }>(
+      `/api/users/${user.id}/welcome`,
+      'POST',
+      {},
+    );
+    if (!result) return;
+
+    notice.value = `已重寄歡迎信給 ${user.name}`;
   }
 
   async function submitMeeting() {

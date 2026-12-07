@@ -162,9 +162,10 @@
   };
 
   const handleLogout = async () => {
-    await $fetch('/api/secretariat/logout', {
+    await $fetch('/api/auth/sign-out', {
       method: 'POST',
       credentials: 'same-origin',
+      body: {},
     }).catch(() => null);
 
     sessionStorage.removeItem('secretariat_authenticated');

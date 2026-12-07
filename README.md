@@ -51,7 +51,7 @@
 | 會期列表與會議     | `/sessions`、`/sessions/:term`、`/sessions/:term/meetings/:id` |
 | 議案詳情與新增議案 | `/proposals/:id`、`/proposals/new`                             |
 | 連署與後台         | `/cosign`、`/admin`                                            |
-| 登入與登入連結確認 | `/login`、`/login/verify`                                      |
+| 登入與設定密碼     | `/login`、`/login/forgot`、`/login/set-password`               |
 
 ## 本機執行
 

@@ -6,12 +6,13 @@ RESEND_API_KEY=
 RESEND_FROM_EMAIL=bill@notify.nccusc.org
 RESEND_FROM_NAME=政大學生議會議案系統
 
-# Development/bootstrap only. When true and the request host is localhost, entering "admin" prints
-# a magic link to the server terminal. Never set this in production.
+# Development/bootstrap only. When true and the request host is localhost, entering "admin" on the
+# login page signs in as a local admin without a password, and welcome and password reset emails
+# are printed to the server terminal instead of being sent. Never set this in production.
 AUTH_BYPASS=false
 AUTH_BYPASS_ADMIN_EMAIL=test@test.test
 
-# Cloudflare Turnstile on the secretariat login form. Production must set the widget's real secret
+# Cloudflare Turnstile on the login and forgot-password forms. Production must set the widget's real secret
 # as a Worker secret. To test the form locally, use Cloudflare's always-pass test secret
 # 1x0000000000000000000000000000000AA, which the server accepts only on localhost. The "admin"
 # bypass above skips Turnstile, so it works with this left empty.

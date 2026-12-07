@@ -35,7 +35,10 @@ It creates:
 - `committees`
 - `users`
 - `user_committees`
-- `auth_login_tokens`
+- `auth_sessions`
+- `auth_accounts`
+- `auth_verifications`
+- `auth_rate_limits`
 - `sessions`
 - `meetings`
 - `proposals`
@@ -72,10 +75,23 @@ It creates:
   regardless of committee or session. Reports cannot be cosigned. Assigning a meeting closes
   cosigning; clearing it reopens cosigning for eligible proposals.
 
-## Local Auth Login
+## Login
 
-Secretariat routes use passwordless magic-link login. Set these values in `.dev.vars` for local development, and enable the auth bypass
-so you can log in without Resend:
+People sign in with their email and password through Better Auth, mounted at `/api/auth/*` by
+`server/api/auth/[...all].ts` and configured in `server/utils/betterAuth.ts`. Sign-up is disabled:
+only the secretariat creates people. Adding a person, alone or in bulk, emails them a welcome
+letter with a set-password link valid for 7 days. People without a password, including everyone
+added before password login, use "忘記密碼" on `/login`, which emails a link valid for one hour.
+Both links open `/login/set-password` and can be used once; setting a password signs out the
+person's other sessions and retires their other links. The admin page shows who has set a password
+and can resend the welcome letter.
+
+Passwords need 8 to 128 characters and are hashed with PBKDF2-SHA256 (100,000 iterations).
+Ten wrong passwords in a row lock the account for 15 minutes. Sign-in and reset requests need a
+Turnstile token in the `X-Turnstile-Token` header, and are rate limited per IP: sign-in to 10 per
+minute and reset requests to 3 per 10 minutes. Sessions last 12 hours.
+
+For local development, set these values in `.dev.vars`:
 
 ```dotenv
 AUTH_SECRET=replace-with-a-long-local-secret
@@ -83,34 +99,12 @@ AUTH_BYPASS=true
 AUTH_BYPASS_ADMIN_EMAIL=test@test.test
 ```
 
-After starting the local Nuxt server, open:
-
-```text
-/login
-```
-
-Enter this value in the email field:
-
-```text
-admin
-```
-
-When `AUTH_BYPASS=true`, the server creates or updates a local `secretariat_admin` user for
-`AUTH_BYPASS_ADMIN_EMAIL` and prints a one-time login link to the server terminal:
-
-```text
-[auth] Bypass admin login link: http://localhost:3000/login/verify?token=...
-```
-
-Open that link in the browser and press the login button. The page POSTs the token to
-`/api/secretariat/auth/verify`, which sets the local `secretariat_session` cookie, and then
-continues to the requested page. Opening the link alone does not use up the token, so mail link
-scanners cannot consume it. The bypass only works when the request host is `localhost`,
-`127.0.0.1`, or `[::1]`. Keep `AUTH_BYPASS=false` outside local development anyway.
-
-Login requests are limited per user: a new link is issued at most once every 60 seconds and five
-times per hour. Requests over the limit get the same generic response and no email. Login tokens
-that expired more than an hour ago are deleted on the next login request.
+With the bypass on, entering `admin` as the email on `/login` signs in as a local
+`secretariat_admin` for `AUTH_BYPASS_ADMIN_EMAIL` without a password or Turnstile, and every
+welcome or reset email is printed to the server terminal instead of being sent. The bypass only
+works when the request host is `localhost`, `127.0.0.1`, or `[::1]`. Keep `AUTH_BYPASS=false`
+outside local development anyway. To try a real password sign-in locally, also set Cloudflare's
+always-pass test secret `TURNSTILE_SECRET=1x0000000000000000000000000000000AA`.
 
 Every authenticated API request checks the `users` row behind the session cookie. Deleting a user,
 changing their email, or changing their role takes effect on their next request.
@@ -131,6 +125,7 @@ Reference data:
 - `GET /api/users`
 - `POST /api/users`
 - `POST /api/users/bulk`
+- `POST /api/users/:id/welcome` (resends the welcome letter)
 - `PUT /api/users/:id`
 - `DELETE /api/users/:id`
 - `GET /api/sessions`
@@ -142,8 +137,8 @@ Reference data:
 - `DELETE /api/meetings/:id`
 
 Reference data write routes, `GET /api/users`, and the reference data admin UI require a
-passwordless secretariat admin session. Login emails are sent through Resend to addresses in the
-`users` table.
+secretariat admin session. Welcome and password reset emails are sent through Resend to addresses
+in the `users` table; several welcome letters go out as one batch request.
 
 All system email uses `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, and `RESEND_FROM_NAME`.
 The default sender is `政大學生議會議案系統 <bill@notify.nccusc.org>` when the sender settings

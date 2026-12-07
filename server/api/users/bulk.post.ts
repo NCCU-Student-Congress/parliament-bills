@@ -46,7 +46,11 @@ export default defineEventHandler(async (event) => {
   }));
   const billService = useBillService(event);
   const createdUsers = await billService.createUsers(users);
+  const welcomeEmailFailed = await sendWelcomeEmails(
+    event,
+    createdUsers.map((user) => user.id),
+  );
 
   setResponseStatus(event, 201);
-  return { users: createdUsers };
+  return { users: createdUsers, welcomeEmailFailed };
 });

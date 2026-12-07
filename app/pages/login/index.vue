@@ -1,143 +1,74 @@
 <!-- pages/login/index.vue -->
 <script setup lang="ts">
-  import { onBeforeUnmount, onMounted, ref } from 'vue';
+  import { computed, ref } from 'vue';
   import { useRoute } from 'vue-router';
+  import { getSafeRedirectPath } from '~~/shared/utils/redirect';
   import { SITE_CONFIG } from '~/utils/constants.js';
 
-  interface TurnstileApi {
-    render: (container: HTMLElement, options: Record<string, unknown>) => string | undefined;
-    reset: (widgetId: string) => void;
-    remove: (widgetId: string) => void;
-  }
-
-  type TurnstileWindow = Window & { turnstile?: TurnstileApi };
-
-  const TURNSTILE_SCRIPT_URL =
-    'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-  const TURNSTILE_ACTION = 'login';
+  const BYPASS_ADMIN_INPUT = 'admin';
 
   const email = ref('');
+  const password = ref('');
   const errorMessage = ref('');
-  const successMessage = ref('');
   const isLoading = ref(false);
   const route = useRoute();
-  const runtimeConfig = useRuntimeConfig();
-  const turnstileContainer = ref<HTMLElement | null>(null);
-  const turnstileToken = ref('');
-  let turnstileWidgetId: string | undefined;
-  let isUnmounted = false;
+  const turnstile = useTurnstile('login');
+  const turnstileContainer = turnstile.container;
+  const passwordSet = route.query.passwordSet === '1';
+  // The local bypass signs in as the development admin without a password; the server refuses it
+  // anywhere but localhost.
+  const isBypassInput = computed(() => email.value.trim().toLowerCase() === BYPASS_ADMIN_INPUT);
 
-  function loadTurnstile() {
-    const win = window as TurnstileWindow;
-    if (win.turnstile) return Promise.resolve(win.turnstile);
-
-    return new Promise<TurnstileApi>((resolve, reject) => {
-      let script = document.querySelector<HTMLScriptElement>(
-        `script[src="${TURNSTILE_SCRIPT_URL}"]`,
-      );
-
-      if (!script) {
-        script = document.createElement('script');
-        script.src = TURNSTILE_SCRIPT_URL;
-        script.async = true;
-        document.head.appendChild(script);
-      }
-
-      script.addEventListener(
-        'load',
-        () => (win.turnstile ? resolve(win.turnstile) : reject(new Error('Turnstile 未載入'))),
-        { once: true },
-      );
-      script.addEventListener(
-        'error',
-        () => {
-          // Remove the failed tag so the next visit to this page can try again.
-          script.remove();
-          reject(new Error('Turnstile 載入失敗'));
-        },
-        { once: true },
-      );
-    });
-  }
-
-  // Tokens are single-use, so get a fresh one after every request while the page stays open.
-  function resetTurnstile() {
-    turnstileToken.value = '';
-    if (turnstileWidgetId) (window as TurnstileWindow).turnstile?.reset(turnstileWidgetId);
-  }
-
-  onMounted(async () => {
-    const siteKey = runtimeConfig.public.turnstileSiteKey;
-
-    if (!siteKey) {
-      errorMessage.value = '尚未設定人機驗證，暫時無法寄送登入連結。';
-      return;
+  function getErrorMessage(status: number, data: { code?: unknown; message?: unknown } | null) {
+    if (data?.code === 'INVALID_EMAIL_OR_PASSWORD') return '信箱或密碼錯誤。';
+    if (data?.code === 'ACCOUNT_LOCKED' || data?.code === 'TURNSTILE_FAILED') {
+      return String(data.message);
     }
-
-    try {
-      const turnstile = await loadTurnstile();
-      if (isUnmounted || !turnstileContainer.value) return;
-
-      turnstileWidgetId = turnstile.render(turnstileContainer.value, {
-        sitekey: siteKey,
-        action: TURNSTILE_ACTION,
-        theme: 'light',
-        size: 'flexible',
-        callback: (token: string) => {
-          turnstileToken.value = token;
-        },
-        'expired-callback': () => {
-          turnstileToken.value = '';
-        },
-        'error-callback': () => {
-          turnstileToken.value = '';
-        },
-      });
-    } catch (error) {
-      console.error('人機驗證載入失敗:', error);
-      errorMessage.value = '人機驗證載入失敗，請重新整理頁面後再試。';
-    }
-  });
-
-  onBeforeUnmount(() => {
-    isUnmounted = true;
-    if (turnstileWidgetId) (window as TurnstileWindow).turnstile?.remove(turnstileWidgetId);
-  });
+    if (status === 429) return '嘗試次數過多，請稍後再試。';
+    return '登入失敗，請稍後再試。';
+  }
 
   const handleLogin = async () => {
     errorMessage.value = '';
-    successMessage.value = '';
     isLoading.value = true;
 
     try {
-      const response = await fetch('/api/secretariat/auth', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          email: email.value,
-          redirect: route.query.redirect?.toString(),
-          turnstileToken: turnstileToken.value,
-        }),
-      });
+      const response = isBypassInput.value
+        ? await fetch('/api/auth/dev/sign-in', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: '{}',
+          })
+        : await fetch('/api/auth/sign-in/email', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Turnstile-Token': turnstile.token.value,
+            },
+            body: JSON.stringify({ email: email.value.trim(), password: password.value }),
+          });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => null);
 
-      if (response.ok && data.sent) {
-        successMessage.value = data.message || '登入連結已寄出，請檢查你的信箱。';
+      if (response.ok) {
+        sessionStorage.setItem('secretariat_authenticated', 'true');
+        const fallback =
+          data?.user?.permissionRole === 'secretariat_admin' ? '/admin' : '/sessions';
+        // Keep the button busy until the browser has left this page.
+        window.location.replace(getSafeRedirectPath(route.query.redirect?.toString(), fallback));
         return;
       }
 
-      errorMessage.value = data.message || '登入請求失敗，請稍後再試。';
+      errorMessage.value = getErrorMessage(response.status, data);
     } catch (error) {
       console.error('登入請求失敗:', error);
       errorMessage.value = '網路錯誤或伺服器無回應，請稍後再試。';
-    } finally {
-      isLoading.value = false;
-      resetTurnstile();
     }
+
+    isLoading.value = false;
+    turnstile.reset();
   };
 </script>
 
@@ -149,7 +80,15 @@
       <p class="mb-2 text-sm font-black text-[#e60012] sm:mb-3">{{ SITE_CONFIG.fullName }}</p>
       <h1 class="text-2xl font-black leading-tight text-[#12122b] sm:text-3xl">系統登入</h1>
       <p class="mt-3 text-sm font-bold leading-relaxed text-[#5a5a70] sm:mt-4 sm:text-base">
-        請輸入已登錄的人員信箱，我們會寄出登入連結。
+        請輸入已登錄的人員信箱與密碼。第一次使用請先依歡迎信設定密碼。
+      </p>
+
+      <p
+        v-if="passwordSet"
+        role="status"
+        class="mt-4 rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-700"
+      >
+        密碼已設定，請使用新密碼登入。
       </p>
 
       <form @submit.prevent="handleLogin" class="mt-6 space-y-4 sm:mt-8 sm:space-y-6">
@@ -161,9 +100,30 @@
             v-model="email"
             required
             inputmode="email"
-            autocomplete="email"
+            autocomplete="username"
             class="w-full px-4 py-2.5 disabled:opacity-60 sm:py-3"
             placeholder="name@example.com"
+            :disabled="isLoading"
+          />
+        </div>
+
+        <div>
+          <div class="mb-1.5 flex items-baseline justify-between gap-3">
+            <label for="password" class="block text-sm font-black text-[#12122b]">密碼</label>
+            <NuxtLink
+              to="/login/forgot"
+              class="text-sm font-bold text-primary hover:text-[#e60012] hover:underline"
+            >
+              忘記密碼／首次設定
+            </NuxtLink>
+          </div>
+          <input
+            type="password"
+            id="password"
+            v-model="password"
+            :required="!isBypassInput"
+            autocomplete="current-password"
+            class="w-full px-4 py-2.5 disabled:opacity-60 sm:py-3"
             :disabled="isLoading"
           />
         </div>
@@ -173,25 +133,18 @@
         <LoadingButton
           type="submit"
           :loading="isLoading"
-          loading-label="寄送登入連結中"
+          loading-label="登入中"
           class="btn btn-primary w-full disabled:cursor-not-allowed disabled:opacity-60"
         >
-          寄送登入連結
+          登入
         </LoadingButton>
 
         <p
-          v-if="successMessage"
-          role="status"
-          class="rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-700"
-        >
-          {{ successMessage }}
-        </p>
-        <p
-          v-if="errorMessage"
+          v-if="errorMessage || turnstile.loadError.value"
           role="alert"
           class="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700"
         >
-          {{ errorMessage }}
+          {{ errorMessage || turnstile.loadError.value }}
         </p>
       </form>
 
