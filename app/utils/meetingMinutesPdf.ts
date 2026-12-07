@@ -6,6 +6,8 @@ import { formatTermLabel } from '~~/shared/utils/term';
 
 // Byte-for-byte parts of TW-Kai.ttf, kept below the Cloudflare Pages per-asset limit.
 // Reassembled SHA-256: 9b502e5197d52a946552bef100b9a3d601befcf896fb2b64f28f862314bea337
+// Used under OFL-1.1, which needs public/fonts/OFL.txt served next to the parts; the embedded
+// subset in each PDF needs no notice of its own.
 const MINUTES_FONT_PARTS = ['/fonts/TW-Kai-1.bin', '/fonts/TW-Kai-2.bin'];
 const PAGE_MARGIN = 48;
 const TITLE_SIZE = 16;

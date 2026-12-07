@@ -32,3 +32,7 @@ coverage
 
 # Public static files (already optimized)
 public/favicon.ico
+
+# License texts must stay verbatim
+LICENSE
+THIRD_PARTY_NOTICES.md
