@@ -429,7 +429,7 @@
           <h2 class="section-title">成員名單</h2>
         </div>
         <div class="table-wrap" role="region" aria-label="成員名單" tabindex="0">
-          <table class="admin-table">
+          <table class="admin-table admin-table-wide">
             <thead>
               <tr>
                 <th>姓名</th>
@@ -587,7 +587,7 @@
         </form>
 
         <div class="table-wrap" role="region" aria-label="會議列表" tabindex="0">
-          <table class="admin-table">
+          <table class="admin-table admin-table-wide">
             <thead>
               <tr>
                 <th>會議</th>
@@ -1668,8 +1668,11 @@
 
   .admin-table {
     width: 100%;
-    min-width: 620px;
     border-collapse: collapse;
+  }
+
+  .admin-table-wide {
+    min-width: 620px;
   }
 
   .admin-table th {
