@@ -1,48 +1,38 @@
 <template>
   <div>
-    <section class="grid gap-6 lg:grid-cols-[1.15fr_0.85fr]">
+    <section class="grid gap-4 lg:grid-cols-[1.15fr_0.85fr] lg:gap-6">
       <div
-        class="rounded-xl border border-[#dcdce2] bg-white p-6 shadow-[0_10px_40px_rgba(0,0,36,0.06)] sm:p-8"
+        class="flex flex-col gap-5 rounded-xl border border-[#dcdce2] bg-white p-6 shadow-[0_10px_40px_rgba(0,0,36,0.06)] sm:flex-row lg:py-5 sm:items-center sm:justify-between"
       >
-        <p class="mb-3 text-sm font-black text-[#e60012]">
-          {{ SITE_CONFIG.fullName }}
-        </p>
-        <h1 class="max-w-4xl text-4xl font-black leading-tight text-[#12122b] sm:text-5xl">
-          {{ SITE_CONFIG.name }}
-        </h1>
-        <p class="mt-5 max-w-2xl text-lg font-bold leading-relaxed text-[#5a5a70]">
-          查詢議案，並提供秘書處草擬議事文件的日常工作入口。
-        </p>
-        <div class="mt-8 flex flex-wrap gap-3">
+        <div class="min-w-0">
+          <h1 class="text-3xl font-black leading-tight text-[#12122b] sm:text-4xl">
+            {{ SITE_CONFIG.name }}
+          </h1>
+          <p class="mt-2 font-bold leading-relaxed text-[#5a5a70]">
+            查詢議案，並提供秘書處草擬議事文件的日常工作入口。
+          </p>
+        </div>
+        <div class="flex shrink-0 flex-wrap gap-3">
           <NuxtLink to="/sessions" class="btn btn-primary">議案查詢</NuxtLink>
           <NuxtLink to="/proposals/new" class="btn btn-secondary">新增議案</NuxtLink>
         </div>
       </div>
 
-      <aside
-        class="grid overflow-hidden rounded-xl border border-primary bg-gradient-to-br from-[#1c1c4a] via-[#000024] to-[#000018] text-white shadow-[0_10px_40px_rgba(0,0,36,0.16)]"
+      <dl
+        class="grid grid-cols-3 divide-x divide-white/15 overflow-hidden rounded-xl bg-gradient-to-br from-[#1c1c4a] via-[#000024] to-[#000018] text-white shadow-[0_10px_40px_rgba(0,0,36,0.16)]"
       >
-        <div class="border-b border-white/20 p-5">
-          <p class="text-xs font-black text-[#ff4d5a]">目前會期</p>
-          <p class="mt-2 text-4xl font-black">{{ formatTermLabel(getCurrentTerm()) }}</p>
+        <div
+          v-for="tile in statTiles"
+          :key="tile.label"
+          class="flex min-w-0 flex-col-reverse justify-center gap-1 px-3 py-5 sm:px-6"
+        >
+          <dt class="text-sm font-bold text-white/65">{{ tile.label }}</dt>
+          <dd class="whitespace-nowrap text-2xl font-black sm:text-4xl">{{ tile.value }}</dd>
         </div>
-        <div class="grid grid-cols-2">
-          <div class="border-r border-white/20 p-5">
-            <p class="text-xs font-black text-[#ff4d5a]">議案總數</p>
-            <p class="mt-2 text-3xl font-black">{{ stats.totalBills }}</p>
-          </div>
-          <div class="p-5">
-            <p class="text-xs font-black text-[#ff4d5a]">本屆議案</p>
-            <p class="mt-2 text-3xl font-black">{{ stats.thisTermBills }}</p>
-          </div>
-        </div>
-      </aside>
+      </dl>
     </section>
 
-    <section class="mt-8" aria-labelledby="calendar-heading">
-      <h2 id="calendar-heading" class="mb-4 text-2xl font-black text-[#12122b]">會議日曆</h2>
-      <MeetingCalendar :meetings="meetings ?? []" :pending="meetingsPending" />
-    </section>
+    <MeetingCalendar class="mt-4 lg:mt-6" :meetings="meetings ?? []" :pending="meetingsPending" />
 
     <!-- 統計資訊 (維護中) -->
     <!-- <div class="mt-12 bg-gray-50 rounded-lg p-8">
@@ -92,11 +82,13 @@
   const { data: meetings, pending: meetingsPending } =
     await usePrefetchableFetch('/api/meetings/scheduled');
 
-  // 統計資料
-  const stats = ref({
-    totalBills: 0,
-    thisTermBills: 0,
-  });
+  // 統計資料；載入前顯示破折號，避免先閃出 0
+  const stats = ref(null);
+  const statTiles = computed(() => [
+    { label: '目前會期', value: formatTermCode(getCurrentTerm()) },
+    { label: '議案總數', value: stats.value?.totalBills ?? '–' },
+    { label: '本屆議案', value: stats.value?.thisTermBills ?? '–' },
+  ]);
 
   // 載入統計資料
   onMounted(async () => {
@@ -110,5 +102,5 @@
     }
   });
 
-  import { formatTermLabel, getCurrentTerm } from '../../shared/utils/term.js';
+  import { formatTermCode, getCurrentTerm } from '../../shared/utils/term.js';
 </script>

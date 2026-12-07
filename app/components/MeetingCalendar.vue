@@ -1,41 +1,45 @@
 <template>
-  <div class="grid gap-6 md:grid-cols-[minmax(0,22rem)_1fr]">
+  <section :aria-labelledby="headingId" class="grid gap-4 md:grid-cols-[1.15fr_0.85fr] lg:gap-6">
     <div
-      class="self-start rounded-xl border border-[#dcdce2] bg-white p-4 shadow-[0_10px_40px_rgba(0,0,36,0.06)] sm:p-5"
+      class="rounded-xl border border-[#dcdce2] bg-white p-4 shadow-[0_10px_40px_rgba(0,0,36,0.06)] sm:p-5"
     >
-      <div class="mb-4 flex items-center justify-between gap-1">
-        <button
-          type="button"
-          class="rounded-lg p-2 text-[#5a5a70] transition hover:bg-primary-50 hover:text-primary"
-          aria-label="上個月"
-          @click="shiftMonth(-1)"
-        >
-          <ChevronLeftIcon class="h-5 w-5" aria-hidden="true" />
-        </button>
-        <div class="flex items-center gap-1.5 whitespace-nowrap">
-          <p class="text-base font-black sm:text-lg text-[#12122b]" aria-live="polite">
-            {{ view.year }} 年 {{ view.month }} 月
-          </p>
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h2 :id="headingId" class="text-xl font-black text-[#12122b]">會議日曆</h2>
+        <div class="flex items-center gap-1">
           <button
             type="button"
-            class="rounded-full border border-[#dcdce2] shrink-0 px-2 py-0.5 text-xs font-bold text-[#5a5a70] transition hover:border-primary hover:text-primary"
+            class="mr-1 shrink-0 rounded-full border border-[#dcdce2] px-2.5 py-0.5 text-xs font-bold text-[#5a5a70] transition hover:border-primary hover:text-primary"
             @click="selectDay(todayKey)"
           >
             今天
           </button>
+          <button
+            type="button"
+            class="rounded-lg p-1.5 text-[#5a5a70] transition hover:bg-primary-50 hover:text-primary"
+            aria-label="上個月"
+            @click="shiftMonth(-1)"
+          >
+            <ChevronLeftIcon class="h-5 w-5" aria-hidden="true" />
+          </button>
+          <p
+            class="w-28 whitespace-nowrap text-center text-base font-black text-[#12122b]"
+            aria-live="polite"
+          >
+            {{ view.year }} 年 {{ view.month }} 月
+          </p>
+          <button
+            type="button"
+            class="rounded-lg p-1.5 text-[#5a5a70] transition hover:bg-primary-50 hover:text-primary"
+            aria-label="下個月"
+            @click="shiftMonth(1)"
+          >
+            <ChevronRightIcon class="h-5 w-5" aria-hidden="true" />
+          </button>
         </div>
-        <button
-          type="button"
-          class="rounded-lg p-2 text-[#5a5a70] transition hover:bg-primary-50 hover:text-primary"
-          aria-label="下個月"
-          @click="shiftMonth(1)"
-        >
-          <ChevronRightIcon class="h-5 w-5" aria-hidden="true" />
-        </button>
       </div>
 
       <div
-        class="grid grid-cols-7 text-center text-xs font-black text-[#8a8aa0]"
+        class="grid grid-cols-7 text-center text-xs font-black text-[#8a8aa0] md:text-sm"
         aria-hidden="true"
       >
         <span v-for="weekday in WEEKDAYS" :key="weekday" class="py-1">{{ weekday }}</span>
@@ -45,28 +49,39 @@
           v-for="cell in calendarCells"
           :key="cell.key"
           type="button"
-          class="relative flex aspect-square flex-col items-center justify-center rounded-lg text-sm font-bold transition"
+          class="flex h-11 flex-col items-center justify-center gap-1 overflow-hidden rounded-lg text-sm font-bold transition sm:h-14 md:items-stretch md:justify-start md:gap-0.5 md:p-1.5"
           :class="dayClass(cell)"
           :aria-pressed="cell.key === selectedKey"
           :aria-current="cell.key === todayKey ? 'date' : undefined"
           :aria-label="dayLabel(cell)"
           @click="selectDay(cell.key)"
         >
-          {{ cell.day }}
+          <span class="md:px-0.5 md:text-left">{{ cell.day }}</span>
           <span
             v-if="meetingsByDay.has(cell.key)"
-            class="absolute bottom-1 h-1.5 w-1.5 rounded-full"
+            class="h-1.5 w-1.5 rounded-full md:hidden"
             :class="cell.key === selectedKey ? 'bg-white' : 'bg-accent'"
             aria-hidden="true"
           />
+          <!-- Wide screens have room to name the meeting instead of only marking the day. -->
+          <span
+            v-if="meetingsByDay.has(cell.key)"
+            class="hidden truncate rounded px-1 py-0.5 text-left text-xs leading-4 font-black md:block"
+            :class="
+              cell.key === selectedKey ? 'bg-white/15 text-white' : 'bg-accent/10 text-accent'
+            "
+            aria-hidden="true"
+          >
+            {{ cellMeetingLabel(cell.key) }}
+          </span>
         </button>
       </div>
     </div>
 
     <div
-      class="rounded-xl border border-[#dcdce2] bg-white p-5 shadow-[0_10px_40px_rgba(0,0,36,0.06)] sm:p-6"
+      class="rounded-xl border border-[#dcdce2] bg-white p-4 shadow-[0_10px_40px_rgba(0,0,36,0.06)] sm:p-5"
     >
-      <h3 class="mb-4 text-lg font-black text-[#12122b]">
+      <h3 class="mb-3 text-lg font-black text-[#12122b]">
         {{ formatDayHeading(selectedKey) }}會議
       </h3>
       <p v-if="pending" class="py-8 text-center text-sm font-bold text-[#5a5a70]">載入中...</p>
@@ -97,7 +112,7 @@
       </ul>
       <p v-else class="py-8 text-center text-sm font-bold text-[#5a5a70]">當日無會議。</p>
     </div>
-  </div>
+  </section>
 </template>
 
 <script setup lang="ts">
@@ -105,6 +120,7 @@
   import type { ScheduledMeeting } from '~~/shared/types/bill';
 
   const props = defineProps<{ meetings: ScheduledMeeting[]; pending?: boolean }>();
+  const headingId = useId();
 
   const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
   const DAY_MS = 24 * 60 * 60 * 1000;
@@ -157,8 +173,12 @@
   const calendarCells = computed(() => {
     const { year, month } = view.value;
     const first = Date.UTC(year, month - 1, 1);
-    const start = first - new Date(first).getUTCDay() * DAY_MS;
-    return Array.from({ length: 42 }, (_, index) => {
+    const leadingDays = new Date(first).getUTCDay();
+    const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    // Only the weeks the month spans, so most months take five rows instead of six.
+    const weeks = Math.ceil((leadingDays + daysInMonth) / 7);
+    const start = first - leadingDays * DAY_MS;
+    return Array.from({ length: weeks * 7 }, (_, index) => {
       const key = utcDayKey(start + index * DAY_MS);
       const date = parseDayKey(key);
       return { key, day: date.day, inMonth: date.month === month };
@@ -182,6 +202,13 @@
     if (cell.key === todayKey.value)
       return 'text-accent ring-2 ring-inset ring-accent hover:bg-primary-50';
     return `${cell.inMonth ? 'text-[#12122b]' : 'text-[#b4b4c4]'} hover:bg-primary-50`;
+  }
+
+  // A cell fits one line, so a day with several meetings shows how many instead of each name.
+  function cellMeetingLabel(key: string) {
+    const meetings = meetingsByDay.value.get(key) ?? [];
+    if (meetings.length > 1) return `${meetings.length} 場會議`;
+    return meetings[0]?.meetingTypeName || '大會';
   }
 
   function dayLabel(cell: { key: string }) {
