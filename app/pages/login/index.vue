@@ -173,6 +173,12 @@
     isLoading.value = false;
   };
 
+  // Both flows share one challenge cookie, and each browser request aborts the one before it. The
+  // button therefore waits until the autofill request has reached the browser (or given up), so
+  // its own challenge is the last one issued and its prompt is the one left standing.
+  let autofillStarted: Promise<void> = Promise.resolve();
+  let markAutofillStarted = () => {};
+
   // With autoFill the request waits quietly for the user to pick a passkey from the email field's
   // suggestions; the button starts a normal prompt, which cancels the waiting one.
   async function signInWithPasskey(autoFill: boolean) {
@@ -181,6 +187,7 @@
     if (!autoFill) {
       errorMessage.value = '';
       isLoading.value = true;
+      await autofillStarted;
     }
 
     try {
@@ -189,10 +196,12 @@
       });
       if (!optionsResponse.ok) throw new Error(`options ${optionsResponse.status}`);
 
-      const credential = await startAuthentication({
+      const authentication = startAuthentication({
         optionsJSON: await optionsResponse.json(),
         useBrowserAutofill: autoFill,
       });
+      if (autoFill) markAutofillStarted();
+      const credential = await authentication;
       const { clientExtensionResults: _extensions, ...passkeyResponse } = credential;
       if (autoFill) {
         errorMessage.value = '';
@@ -216,6 +225,7 @@
             ? '嘗試次數過多，請稍後再試。'
             : '無法以這把 Passkey 登入，請改用其他方式。';
     } catch (error) {
+      if (autoFill) markAutofillStarted();
       const name = (error as { name?: string })?.name;
       // Autofill is only an offer: it is aborted whenever another prompt starts, and some
       // browsers end it when no passkey is saved. Neither is worth an error on the page.
@@ -248,9 +258,13 @@
 
   onMounted(async () => {
     supportsPasskey.value = browserSupportsWebAuthn();
-    if (supportsPasskey.value && (await browserSupportsWebAuthnAutofill())) {
-      signInWithPasskey(true);
-    }
+    if (!supportsPasskey.value) return;
+
+    autofillStarted = new Promise((resolve) => {
+      markAutofillStarted = resolve;
+    });
+    if (await browserSupportsWebAuthnAutofill()) signInWithPasskey(true);
+    else markAutofillStarted();
   });
 </script>
 
