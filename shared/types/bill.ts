@@ -70,8 +70,8 @@ export interface AgendaEntry {
 }
 
 export type MeetingDecision =
-  | { proposalId: number; decisionKey?: never; decision: string }
-  | { proposalId?: never; decisionKey: string; decision: string };
+  | { proposalId: number; decisionKey?: never; discussion: string; decision: string }
+  | { proposalId?: never; decisionKey: string; discussion: string; decision: string };
 
 export interface MeetingMinutes {
   decisions: MeetingDecision[];

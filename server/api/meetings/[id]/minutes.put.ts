@@ -37,7 +37,13 @@ export default defineEventHandler(async (event) => {
   const usedKeys = new Set<string>();
   const decisions: MeetingDecision[] = [];
   for (const item of body.decisions) {
-    if (!item || typeof item.decision !== 'string' || item.decision.length > 10000) {
+    if (
+      !item ||
+      typeof item.decision !== 'string' ||
+      item.decision.length > 10000 ||
+      typeof item.discussion !== 'string' ||
+      item.discussion.length > 10000
+    ) {
       throw createError({
         statusCode: 400,
         statusMessage: 'Bad Request',
@@ -53,7 +59,11 @@ export default defineEventHandler(async (event) => {
         });
       }
       usedIds.add(item.proposalId);
-      decisions.push({ proposalId: item.proposalId, decision: item.decision.trim() });
+      decisions.push({
+        proposalId: item.proposalId,
+        discussion: item.discussion.trim(),
+        decision: item.decision.trim(),
+      });
     } else if (typeof item.decisionKey === 'string' && item.proposalId === undefined) {
       if (!textKeys.has(item.decisionKey) || usedKeys.has(item.decisionKey)) {
         throw createError({
@@ -63,7 +73,11 @@ export default defineEventHandler(async (event) => {
         });
       }
       usedKeys.add(item.decisionKey);
-      decisions.push({ decisionKey: item.decisionKey, decision: item.decision.trim() });
+      decisions.push({
+        decisionKey: item.decisionKey,
+        discussion: item.discussion.trim(),
+        decision: item.decision.trim(),
+      });
     } else {
       throw createError({
         statusCode: 400,
@@ -87,18 +101,20 @@ export default defineEventHandler(async (event) => {
       item.proposalId !== undefined
         ? db
             .prepare(
-              `INSERT INTO meeting_proposal_decisions (meeting_id, proposal_id, decision)
-                 VALUES (?, ?, ?)
+              `INSERT INTO meeting_proposal_decisions (meeting_id, proposal_id, discussion, decision)
+                 VALUES (?, ?, ?, ?)
                  ON CONFLICT(meeting_id, proposal_id) DO UPDATE SET
-                   decision = excluded.decision, updated_at = CURRENT_TIMESTAMP`,
+                   discussion = excluded.discussion,
+                   decision = excluded.decision,
+                   updated_at = CURRENT_TIMESTAMP`,
             )
-            .bind(id, item.proposalId, item.decision)
+            .bind(id, item.proposalId, item.discussion, item.decision)
         : db
             .prepare(
-              `UPDATE meeting_agenda_entries SET decision = ?
+              `UPDATE meeting_agenda_entries SET discussion = ?, decision = ?
                  WHERE meeting_id = ? AND decision_key = ? AND kind = 'text'`,
             )
-            .bind(item.decision, id, item.decisionKey),
+            .bind(item.discussion, item.decision, id, item.decisionKey),
     ),
   ]);
   return { decisions, closingTime: body.closingTime } satisfies MeetingMinutes;

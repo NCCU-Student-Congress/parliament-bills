@@ -38,11 +38,11 @@ supported.
 ## Agenda and minutes
 
 - `meeting_agenda_entries` holds ordered headings, text, and scheduled proposal references. Text
-  entries have stable `decision_key` values and may hold a decision. Saving a reordered agenda
-  preserves text decisions by key; removing a text entry removes its decision.
-- `meeting_proposal_decisions` stores decisions per meeting and proposal. They remain when a proposal
-  is unscheduled and reappear if it returns to that meeting. Deleting the meeting or proposal removes
-  its decisions.
+  entries have stable `decision_key` values and may hold a discussion and a decision. Saving a
+  reordered agenda preserves them by key; removing a text entry removes them.
+- `meeting_proposal_decisions` stores the discussion and decision per meeting and proposal. They
+  remain when a proposal is unscheduled and reappear if it returns to that meeting. Deleting the
+  meeting or proposal removes them.
 - `meetings.closing_time` stores the optional adjournment time as a local `HH:mm` value for the
   meeting minutes PDF.
 

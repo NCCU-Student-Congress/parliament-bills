@@ -67,6 +67,20 @@
             <h4 :id="`title-${item.key}`" class="whitespace-pre-wrap font-semibold text-[#12122b]">
               <AgendaHangingText :text="item.title" />
             </h4>
+            <label class="mt-3 block" :for="`discussion-${item.key}`">
+              <span class="mb-1 block text-sm font-semibold">討論</span>
+            </label>
+            <textarea
+              :id="`discussion-${item.key}`"
+              v-model="discussionDrafts[item.key]"
+              v-auto-resize
+              :name="`discussion-${item.key}`"
+              class="control auto-resize-textarea"
+              rows="1"
+              maxlength="10000"
+              :aria-describedby="`title-${item.key}`"
+              placeholder="請輸入討論；沒有可留白"
+            ></textarea>
             <label class="mt-3 block" :for="`decision-${item.key}`">
               <span class="mb-1 block text-sm font-semibold">決議</span>
             </label>
@@ -144,6 +158,7 @@
   );
   const proposals = ref<Proposal[]>([]);
   const entries = ref<AgendaEntry[]>([]);
+  const discussionDrafts = ref<Record<string, string>>({});
   const decisionDrafts = ref<Record<string, string>>({});
   const closingHour = ref('');
   const closingMinute = ref('');
@@ -198,10 +213,12 @@
   const decisionPayload = computed<MeetingDecision[]>(() =>
     orderedItems.value.flatMap<MeetingDecision>((item) => {
       if (item.kind === 'heading') return [];
+      const discussion = (discussionDrafts.value[item.key] ?? '').trim();
       const decision = (decisionDrafts.value[item.key] ?? '').trim();
+      // Same key order as the server's reply, so the saved snapshot compares equal.
       return item.kind === 'proposal'
-        ? [{ proposalId: item.proposalId, decision }]
-        : [{ decisionKey: item.decisionKey, decision }];
+        ? [{ proposalId: item.proposalId, discussion, decision }]
+        : [{ decisionKey: item.decisionKey, discussion, decision }];
     }),
   );
 
@@ -242,6 +259,7 @@
   watch(meetingId, async (id, _oldId, onCleanup) => {
     proposals.value = [];
     entries.value = [];
+    discussionDrafts.value = {};
     decisionDrafts.value = {};
     closingHour.value = '';
     closingMinute.value = '';
@@ -272,13 +290,15 @@
           item.proposalId !== undefined
             ? `proposal-${item.proposalId}`
             : `text-${item.decisionKey}`,
-          item.decision,
+          item,
         ]),
       );
+      const decisionItems = orderedItems.value.filter((item) => item.kind !== 'heading');
+      discussionDrafts.value = Object.fromEntries(
+        decisionItems.map((item) => [item.key, saved.get(item.key)?.discussion ?? '']),
+      );
       decisionDrafts.value = Object.fromEntries(
-        orderedItems.value
-          .filter((item) => item.kind !== 'heading')
-          .map((item) => [item.key, saved.get(item.key) ?? '']),
+        decisionItems.map((item) => [item.key, saved.get(item.key)?.decision ?? '']),
       );
       closingHour.value = meetingMinutes.closingTime.slice(0, 2);
       closingMinute.value = meetingMinutes.closingTime.slice(3, 5);

@@ -84,18 +84,18 @@ export default defineEventHandler(async (event) => {
   }
   const { results: priorTextDecisions = [] } = await db
     .prepare(
-      `SELECT decision_key, decision FROM meeting_agenda_entries
+      `SELECT decision_key, discussion, decision FROM meeting_agenda_entries
        WHERE meeting_id = ? AND kind = 'text' AND decision IS NOT NULL`,
     )
     .bind(id)
-    .all<{ decision_key: string; decision: string }>();
-  const decisionByKey = new Map(priorTextDecisions.map((row) => [row.decision_key, row.decision]));
+    .all<{ decision_key: string; discussion: string | null; decision: string }>();
+  const minutesByKey = new Map(priorTextDecisions.map((row) => [row.decision_key, row]));
   await db.batch([
     db.prepare('DELETE FROM meeting_agenda_entries WHERE meeting_id = ?').bind(id),
     ...entries.map((entry, position) =>
       db
         .prepare(
-          'INSERT INTO meeting_agenda_entries (meeting_id, position, kind, content, proposal_id, decision_key, decision) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          'INSERT INTO meeting_agenda_entries (meeting_id, position, kind, content, proposal_id, decision_key, discussion, decision) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         )
         .bind(
           id,
@@ -104,7 +104,8 @@ export default defineEventHandler(async (event) => {
           entry.content,
           entry.proposalId,
           entry.decisionKey ?? null,
-          entry.decisionKey ? (decisionByKey.get(entry.decisionKey) ?? null) : null,
+          entry.decisionKey ? (minutesByKey.get(entry.decisionKey)?.discussion ?? null) : null,
+          entry.decisionKey ? (minutesByKey.get(entry.decisionKey)?.decision ?? null) : null,
         ),
     ),
   ]);

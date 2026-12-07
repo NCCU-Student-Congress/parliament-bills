@@ -17,7 +17,7 @@ export default defineEventHandler(async (event) => {
   const [proposalRows, textRows] = await Promise.all([
     db
       .prepare(
-        `SELECT decisions.proposal_id, decisions.decision
+        `SELECT decisions.proposal_id, decisions.discussion, decisions.decision
          FROM meeting_proposal_decisions AS decisions
          INNER JOIN proposal_meetings AS scheduled
            ON scheduled.meeting_id = decisions.meeting_id
@@ -25,22 +25,25 @@ export default defineEventHandler(async (event) => {
          WHERE decisions.meeting_id = ?`,
       )
       .bind(id)
-      .all<{ proposal_id: number; decision: string }>(),
+      .all<{ proposal_id: number; discussion: string; decision: string }>(),
     db
       .prepare(
-        `SELECT decision_key, decision FROM meeting_agenda_entries
+        `SELECT decision_key, COALESCE(discussion, '') AS discussion, decision
+         FROM meeting_agenda_entries
          WHERE meeting_id = ? AND kind = 'text' AND decision IS NOT NULL`,
       )
       .bind(id)
-      .all<{ decision_key: string; decision: string }>(),
+      .all<{ decision_key: string; discussion: string; decision: string }>(),
   ]);
   const decisions: MeetingDecision[] = [
     ...(proposalRows.results ?? []).map((row) => ({
       proposalId: row.proposal_id,
+      discussion: row.discussion,
       decision: row.decision,
     })),
     ...(textRows.results ?? []).map((row) => ({
       decisionKey: row.decision_key,
+      discussion: row.discussion,
       decision: row.decision,
     })),
   ];

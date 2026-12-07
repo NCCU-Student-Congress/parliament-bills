@@ -133,19 +133,24 @@ export async function createMeetingMinutesPdf(
   const proposalDecisions = new Map(
     decisions
       .filter((item) => item.proposalId !== undefined)
-      .map((item) => [item.proposalId!, item.decision]),
+      .map((item) => [item.proposalId!, item]),
   );
   const textDecisions = new Map(
     decisions
       .filter((item) => item.decisionKey !== undefined)
-      .map((item) => [item.decisionKey!, item.decision]),
+      .map((item) => [item.decisionKey!, item]),
   );
-  function drawDecision(decision: string | undefined, prefix: string) {
-    drawText(`決議：${decision ?? ''}`, {
+  function drawLabeled(label: string, text: string, prefix: string, gap = 0) {
+    drawText(`${label}${text}`, {
       indent: 12 + font.widthOfTextAtSize(prefix, BODY_SIZE),
-      hangingIndent: font.widthOfTextAtSize('決議：', BODY_SIZE),
-      gap: CASE_GAP,
+      hangingIndent: font.widthOfTextAtSize(label, BODY_SIZE),
+      gap,
     });
+  }
+  // A discussion is printed only when one was recorded; the decision line always appears.
+  function drawDecision(item: MeetingDecision | undefined, prefix: string) {
+    if (item?.discussion) drawLabeled('討論：', item.discussion, prefix);
+    drawLabeled('決議：', item?.decision ?? '', prefix, CASE_GAP);
   }
   for (const line of agendaLines(entries, proposals)) {
     if (line.entry.kind === 'heading') {
