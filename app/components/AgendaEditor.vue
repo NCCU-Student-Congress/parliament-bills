@@ -84,14 +84,9 @@
             <div class="min-w-0 flex-1">
               <label
                 v-if="entry.kind === 'text'"
-                class="mb-1 block text-xs font-semibold text-gray-500"
+                class="sr-only"
                 :for="`agenda-text-${entryKeys[index]}`"
-                >文字項目<span class="sr-only">，第 {{ index + 1 }} 項內容</span></label
-              >
-              <span
-                v-else-if="entry.kind === 'proposal'"
-                class="mb-1 block text-xs font-semibold text-gray-500"
-                >議案</span
+                >文字項目，第 {{ index + 1 }} 項內容</label
               >
               <p v-if="entry.kind === 'heading'" class="py-1 font-bold">
                 <AgendaHangingText :text="entry.content" />

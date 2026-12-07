@@ -64,13 +64,7 @@
             </div>
           </div>
           <article v-else class="rounded-lg border border-gray-200 p-4">
-            <span class="text-xs font-semibold text-gray-600">
-              {{ item.kind === 'proposal' ? '議案' : '文字項目' }}
-            </span>
-            <h4
-              :id="`title-${item.key}`"
-              class="mt-1 whitespace-pre-wrap font-semibold text-[#12122b]"
-            >
+            <h4 :id="`title-${item.key}`" class="whitespace-pre-wrap font-semibold text-[#12122b]">
               <AgendaHangingText :text="item.title" />
             </h4>
             <label class="mt-3 block" :for="`decision-${item.key}`">
