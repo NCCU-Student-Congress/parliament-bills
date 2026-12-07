@@ -92,6 +92,19 @@
       >
         基本資料
       </button>
+      <button
+        class="admin-tab"
+        :class="{ active: activeAdminTab === 'legislators' }"
+        type="button"
+        role="tab"
+        id="admin-tab-legislators"
+        :tabindex="activeAdminTab === 'legislators' ? 0 : -1"
+        :aria-selected="activeAdminTab === 'legislators'"
+        @click="setActiveAdminTab('legislators')"
+        @keydown="onTabKeydown"
+      >
+        議員
+      </button>
     </div>
 
     <div
@@ -222,7 +235,7 @@
         </div>
       </section>
 
-      <section class="admin-section">
+      <section class="admin-section xl:col-span-2">
         <div class="section-head">
           <h2 class="section-title">機關</h2>
         </div>
@@ -322,7 +335,14 @@
           </table>
         </div>
       </section>
+    </div>
 
+    <div
+      v-else-if="activeAdminTab === 'legislators'"
+      role="tabpanel"
+      aria-labelledby="admin-tab-legislators"
+      class="grid gap-6"
+    >
       <section class="admin-section">
         <div class="section-head">
           <h2 class="section-title">議員</h2>
@@ -755,8 +775,15 @@
   });
 
   type ResourceType = 'sessions' | 'committees' | 'agencies' | 'users' | 'meetings';
-  type AdminTab = 'reference' | 'meetings' | 'scheduling' | 'agenda' | 'minutes';
-  const tabOrder: AdminTab[] = ['meetings', 'scheduling', 'agenda', 'minutes', 'reference'];
+  type AdminTab = 'reference' | 'legislators' | 'meetings' | 'scheduling' | 'agenda' | 'minutes';
+  const tabOrder: AdminTab[] = [
+    'meetings',
+    'scheduling',
+    'agenda',
+    'minutes',
+    'reference',
+    'legislators',
+  ];
 
   const notice = ref('');
   const errorMessage = ref('');
