@@ -57,6 +57,7 @@ interface MeetingRow {
   meeting_date: string;
   title: string;
   location: string;
+  online_meeting_url: string;
   created_at: string;
   updated_at: string;
 }
@@ -155,6 +156,7 @@ const MAX_DESCRIPTION_LENGTH = 20000;
 const MAX_ATTACHMENTS = 20;
 const MAX_ATTACHMENT_NAME_LENGTH = 200;
 const MAX_ATTACHMENT_URL_LENGTH = 2048;
+const MAX_ONLINE_MEETING_URL_LENGTH = 2048;
 // An upload must be attached within this window. Unattached uploads are swept only after the longer
 // one, so a file that passed the check cannot disappear before its attachment row is written.
 const ATTACHABLE_UPLOAD_AGE = '-1 day';
@@ -185,6 +187,21 @@ function normalizeDateTime(value: unknown, fallback = new Date().toISOString()):
 
   const parsed = new Date(raw);
   return Number.isNaN(parsed.getTime()) ? raw : parsed.toISOString();
+}
+
+function normalizeOnlineMeetingUrl(value: unknown): string {
+  if (!cleanString(value)) return '';
+
+  const url = normalizeAttachmentUrl(value);
+  if (!url) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: 'Bad Request',
+      message: '線上會議連結格式不正確',
+    });
+  }
+  assertMaxLength(url, MAX_ONLINE_MEETING_URL_LENGTH, '線上會議連結');
+  return url;
 }
 
 function validateMeetingDate(meetingDate: string): void {
@@ -315,6 +332,7 @@ function rowToMeeting(row: MeetingRow): Meeting {
     meetingDate: row.meeting_date,
     title: row.title,
     location: row.location,
+    onlineMeetingUrl: row.online_meeting_url,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -992,12 +1010,14 @@ export function createProposalRepository(db: D1Database) {
     meetingDate?: unknown;
     title?: unknown;
     location?: unknown;
+    onlineMeetingUrl?: unknown;
   }) => {
     const committeeId = toPositiveInteger(input.committeeId);
     const session = parseTermCode(input.session);
     const meetingDate = normalizeDateTime(input.meetingDate, '');
     const title = cleanString(input.title);
     const location = cleanString(input.location);
+    const onlineMeetingUrl = normalizeOnlineMeetingUrl(input.onlineMeetingUrl);
     let meetingTypeName = '大會';
 
     if (!session) {
@@ -1063,8 +1083,9 @@ export function createProposalRepository(db: D1Database) {
            session,
            meeting_date,
            title,
-           location
-         ) VALUES (?, ?, ?, ?, ?, ?)
+           location,
+           online_meeting_url
+         ) VALUES (?, ?, ?, ?, ?, ?, ?)
          RETURNING
            id,
            committee_id,
@@ -1073,10 +1094,11 @@ export function createProposalRepository(db: D1Database) {
            meeting_date,
            title,
            location,
+           online_meeting_url,
            created_at,
            updated_at`,
       )
-      .bind(committeeId, meetingTypeName, session, meetingDate, title, location)
+      .bind(committeeId, meetingTypeName, session, meetingDate, title, location, onlineMeetingUrl)
       .first<MeetingRow>();
 
     if (!row) {
@@ -1101,6 +1123,7 @@ export function createProposalRepository(db: D1Database) {
       meetingDate?: unknown;
       title?: unknown;
       location?: unknown;
+      onlineMeetingUrl?: unknown;
     },
   ) => {
     const committeeId = toPositiveInteger(input.committeeId);
@@ -1108,6 +1131,7 @@ export function createProposalRepository(db: D1Database) {
     const meetingDate = normalizeDateTime(input.meetingDate, '');
     const title = cleanString(input.title);
     const location = cleanString(input.location);
+    const onlineMeetingUrl = normalizeOnlineMeetingUrl(input.onlineMeetingUrl);
     let selectedCommitteeName: string | null = null;
 
     if (!session) {
@@ -1204,6 +1228,7 @@ export function createProposalRepository(db: D1Database) {
              meeting_date = ?,
              title = ?,
              location = ?,
+             online_meeting_url = ?,
              updated_at = CURRENT_TIMESTAMP
          WHERE id = ?
          RETURNING
@@ -1214,10 +1239,20 @@ export function createProposalRepository(db: D1Database) {
            meeting_date,
            title,
            location,
+           online_meeting_url,
            created_at,
            updated_at`,
       )
-      .bind(committeeId, meetingTypeName, session, meetingDate, title, location, id)
+      .bind(
+        committeeId,
+        meetingTypeName,
+        session,
+        meetingDate,
+        title,
+        location,
+        onlineMeetingUrl,
+        id,
+      )
       .first<MeetingRow>();
 
     if (!row) {
@@ -1268,6 +1303,7 @@ export function createProposalRepository(db: D1Database) {
          meetings.meeting_date,
          meetings.title,
          meetings.location,
+         meetings.online_meeting_url,
          meetings.created_at,
          meetings.updated_at
        FROM meetings

@@ -431,6 +431,17 @@
             <input v-model="meetingForm.location" class="control" />
           </label>
           <label class="field">
+            <span>線上會議連結（選填）</span>
+            <input
+              v-model="meetingForm.onlineMeetingUrl"
+              type="text"
+              inputmode="url"
+              maxlength="2048"
+              placeholder="https://meet.google.com/..."
+              class="control"
+            />
+          </label>
+          <label class="field">
             <span>會議時間</span>
             <div class="datetime-fields">
               <input
@@ -490,7 +501,18 @@
                 <td data-label="委員會">{{ meeting.meetingTypeName }}</td>
                 <td data-label="會期">{{ formatSession(meeting.session) }}</td>
                 <td data-label="日期">{{ formatDate(meeting.meetingDate) }}</td>
-                <td data-label="地點">{{ meeting.location || '未設定' }}</td>
+                <td data-label="地點">
+                  {{ meeting.location || '未設定' }}
+                  <a
+                    v-if="meeting.onlineMeetingUrl"
+                    :href="meeting.onlineMeetingUrl"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="block text-primary hover:underline"
+                  >
+                    線上會議連結
+                  </a>
+                </td>
                 <td data-label="操作">
                   <div class="row-actions">
                     <button
@@ -721,6 +743,7 @@
     session: '',
     title: '',
     location: '',
+    onlineMeetingUrl: '',
     meetingDate: '',
     meetingTime: '',
   });
@@ -917,6 +940,7 @@
       session: Number(meetingForm.session),
       title: meetingForm.title.trim(),
       location: meetingForm.location.trim(),
+      onlineMeetingUrl: meetingForm.onlineMeetingUrl.trim(),
       meetingDate: toIsoString(meetingForm.meetingDate, meetingForm.meetingTime),
     };
     const url =
@@ -949,6 +973,7 @@
     meetingForm.session = String(meeting.session);
     meetingForm.title = meeting.title;
     meetingForm.location = meeting.location;
+    meetingForm.onlineMeetingUrl = meeting.onlineMeetingUrl;
     const meetingDateTime = toDateTimeInput(meeting.meetingDate);
     meetingForm.meetingDate = meetingDateTime.slice(0, 10);
     meetingForm.meetingTime = meetingDateTime.slice(11, 16);
@@ -998,6 +1023,7 @@
     meetingForm.session = '';
     meetingForm.title = '';
     meetingForm.location = '';
+    meetingForm.onlineMeetingUrl = '';
     meetingForm.meetingDate = '';
     meetingForm.meetingTime = '';
   }

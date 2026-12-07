@@ -59,6 +59,8 @@ It creates:
   a proposal to a meeting is what closes it.
 - Meeting times are entered as a date plus `HH:mm` in 24-hour time and displayed in 24-hour time.
 - Meeting locations are optional plain text stored on `meetings.location`.
+- A meeting's optional online meeting link is stored on `meetings.online_meeting_url` (empty when
+  unset). It must be an http(s) URL and is shown publicly on the meeting page.
 - User committee membership is stored in `user_committees`; the API still uses `committeeIds` arrays.
 - Attachments are separate records with a required display name and either a URL or an uploaded
   file. Uploaded files are stored in the R2 bucket `parliament-bills` (binding `BUCKET`) under

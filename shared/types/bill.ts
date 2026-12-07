@@ -48,6 +48,7 @@ export interface Meeting {
   meetingDate: string;
   title: string;
   location: string;
+  onlineMeetingUrl: string;
   createdAt?: string;
   updatedAt?: string;
 }

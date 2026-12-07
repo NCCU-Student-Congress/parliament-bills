@@ -30,6 +30,7 @@
             <h4 class="mb-3 text-lg font-bold text-gray-900">{{ meeting.title }}</h4>
             <p class="text-sm text-gray-600">{{ formatDateTime(meeting.meetingDate) }}</p>
             <p v-if="meeting.location" class="mt-1 text-sm text-gray-600">{{ meeting.location }}</p>
+            <p v-if="meeting.onlineMeetingUrl" class="mt-1 text-sm text-gray-600">提供線上會議</p>
             <p class="mt-4 text-sm font-semibold text-primary">
               {{ meeting.proposalCount }} 筆議案 →
             </p>

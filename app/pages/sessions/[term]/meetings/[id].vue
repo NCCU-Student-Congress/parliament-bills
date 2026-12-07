@@ -47,6 +47,19 @@
             <dt class="inline font-semibold">地點：</dt>
             <dd class="inline">{{ meeting.location }}</dd>
           </div>
+          <div v-if="meeting.onlineMeetingUrl">
+            <dt class="inline font-semibold">線上會議：</dt>
+            <dd class="inline">
+              <a
+                :href="meeting.onlineMeetingUrl"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="font-semibold text-primary hover:underline"
+              >
+                加入線上會議
+              </a>
+            </dd>
+          </div>
         </dl>
       </header>
 
