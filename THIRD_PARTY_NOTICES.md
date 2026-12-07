@@ -27,12 +27,7 @@ SOFTWARE.
 
 ## CNS11643 全字庫正楷體
 
-The meeting minutes PDF uses `TW-Kai.ttf` (全字庫正楷體, Version 11510.1) from
-the CNS11643 Chinese Standard Interchange Code collection. Copyright (c) 2026
-Ministry of Digital Affairs. Source: https://data.gov.tw/dataset/5961. The font
-is offered under either the Open Government Data License, version 1.0 or the SIL
-Open Font License 1.1; this project uses it under the Open Government Data
-License, version 1.0.
+會議紀錄 PDF 使用全字庫正楷體（`TW-Kai.ttf`，Version 11510.1），著作權屬數位發展部（© 2026），下載來源：https://data.gov.tw/dataset/5961。此字型可擇一適用「政府資料開放授權條款－第1版」或「開源字型授權 1.1 版（OFL 1.1）」，本系統採用政府資料開放授權條款－第1版，並依其規定標示如下。
 
 數位發展部 2026 CNS11643中文標準交換碼全字庫（全字庫正楷體 Version 11510.1）
 
@@ -40,5 +35,3 @@ License, version 1.0.
 進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。
 
 政府資料開放授權條款：https://data.gov.tw/license
-
-來源出處：數位發展部，CNS11643中文標準交換碼全字庫網站，https://www.cns11643.gov.tw。
