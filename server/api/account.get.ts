@@ -21,7 +21,9 @@ export default defineEventHandler(async (event) => {
       .all<{ name: string }>(),
     db
       .prepare(
-        "SELECT 1 AS found FROM auth_accounts WHERE user_id = ? AND provider_id = 'credential' LIMIT 1",
+        `SELECT 1 AS found FROM auth_accounts
+         WHERE user_id = ? AND provider_id = 'credential' AND password IS NOT NULL
+         LIMIT 1`,
       )
       .bind(session.userId)
       .first<{ found: number }>(),
