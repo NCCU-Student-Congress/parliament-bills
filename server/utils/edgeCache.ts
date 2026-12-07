@@ -7,6 +7,7 @@ import {
   setCookie,
   setResponseHeader,
 } from 'h3';
+import { clientIpKey, enforceRateLimit } from './rateLimit';
 
 // Public reads are cached in the Cloudflare data center for this long. Someone who just changed
 // data skips the cache for the same window, so only other visitors can see an older copy.
@@ -58,8 +59,14 @@ export function markRecentWrite(event: H3Event) {
 // the cache still store their fresh result, so the next visitor in this data center sees it too.
 export function defineEdgeCachedEventHandler<T>(handler: (event: H3Event) => Promise<T> | T) {
   return defineEventHandler(async (event) => {
+    // Anyone can skip the cache, so only reads that reach D1 count against the visitor's limit.
+    const readFresh = async () => {
+      await enforceRateLimit(event, 'PUBLIC_READ_LIMITER', clientIpKey(event, 'api'));
+      return handler(event);
+    };
+
     const cache = getEdgeCache();
-    if (!cache || event.method !== 'GET') return handler(event);
+    if (!cache || event.method !== 'GET') return readFresh();
 
     const key = getCacheKey(event);
 
@@ -71,7 +78,7 @@ export function defineEdgeCachedEventHandler<T>(handler: (event: H3Event) => Pro
       }
     }
 
-    const data = await handler(event);
+    const data = await readFresh();
     const stored = cache.put(
       key,
       new Response(JSON.stringify(data), {

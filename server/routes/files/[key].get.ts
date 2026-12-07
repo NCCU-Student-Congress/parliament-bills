@@ -16,6 +16,9 @@ export default defineEventHandler(async (event) => {
     createError({ statusCode: 404, statusMessage: 'Not Found', message: '找不到檔案' });
   if (!isAttachmentFileKey(key)) throw notFound();
 
+  // Files skip the edge cache, so every request reads D1 and R2.
+  await enforceRateLimit(event, 'PUBLIC_READ_LIMITER', clientIpKey(event, 'files'));
+
   const file = await useBillService(event).getAttachedFile(key);
   if (!file) throw notFound();
 

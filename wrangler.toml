@@ -17,6 +17,19 @@ migrations_dir = "migrations"
 binding = "BUCKET"
 bucket_name = "parliament-bills"
 
+# Per-visitor limit on public reads that reach D1 or R2 instead of the edge cache. See
+# server/utils/rateLimit.ts.
+[[ratelimits]]
+name = "PUBLIC_READ_LIMITER"
+namespace_id = "1001"
+simple = { limit = 120, period = 60 }
+
+# Per-account limit on attachment uploads.
+[[ratelimits]]
+name = "UPLOAD_LIMITER"
+namespace_id = "1002"
+simple = { limit = 20, period = 60 }
+
 [vars]
 # Public Turnstile site key for the secretariat login form. TURNSTILE_SECRET is a Worker secret.
 NUXT_PUBLIC_TURNSTILE_SITE_KEY = "0x4AAAAAAF_n0y8PHsY2ArVJ"

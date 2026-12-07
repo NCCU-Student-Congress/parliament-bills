@@ -3,6 +3,8 @@ import { SITE_URL } from '~~/shared/utils/seo';
 import { useD1Database } from '../utils/d1';
 
 export default defineEventHandler(async (event) => {
+  await enforceRateLimit(event, 'PUBLIC_READ_LIMITER', clientIpKey(event, 'sitemap'));
+
   const db = useD1Database(event);
   const [meetings, proposals] = await Promise.all([
     db.prepare('SELECT id, session FROM meetings ORDER BY session, id').all<{
