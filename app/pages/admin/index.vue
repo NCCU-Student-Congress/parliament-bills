@@ -441,6 +441,17 @@
           </form>
 
           <form class="form-grid bulk-user-form" @submit.prevent="submitBulkUsers">
+            <div class="field md:col-span-2">
+              <span>複製下方文字到ChatGPT即可協助你取得批次名單所需的格式</span>
+              <button
+                class="bulk-prompt"
+                type="button"
+                title="點一下複製"
+                @click="copyBulkUserPrompt"
+              >
+                {{ bulkUserPrompt }}
+              </button>
+            </div>
             <label class="field md:col-span-2">
               <span>批次名單</span>
               <textarea
@@ -1075,6 +1086,16 @@
     entries: '',
     committeeIds: [] as string[],
   });
+
+  const bulkUserPrompt =
+    '請把我接下來提供的議員名單整理成一行文字，每位議員的格式為「姓名<email>」，議員之間以半形逗號「,」分隔，不要加入換行、編號或其他說明。範例：王小明<wang@example.com>,李小華<lee@example.com>';
+
+  function copyBulkUserPrompt() {
+    navigator.clipboard
+      .writeText(bulkUserPrompt)
+      .then(() => toast.value?.show('已複製到剪貼簿', 'success'))
+      .catch(() => toast.value?.show('複製失敗，請手動複製。', 'error'));
+  }
 
   const meetingForm = reactive({
     committeeId: '',
@@ -2024,6 +2045,24 @@
     margin-top: 1.25rem;
     border-top: 1px solid #ececf0;
     padding-top: 1.25rem;
+  }
+
+  .bulk-prompt {
+    border: 1px dashed #dcdce2;
+    border-radius: 8px;
+    background: #f7f7f9;
+    padding: 0.6rem 0.75rem;
+    color: #4a4a5e;
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1.6;
+    text-align: left;
+    cursor: copy;
+  }
+
+  .bulk-prompt:hover {
+    border-color: #b8b8c4;
+    background: #f0f0f3;
   }
 
   .table-wrap {
