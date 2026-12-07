@@ -34,8 +34,6 @@ is offered under either the Open Government Data License, version 1.0 or the SIL
 Open Font License 1.1; this project uses it under the Open Government Data
 License, version 1.0.
 
-顯名聲明：
-
 數位發展部 2026 CNS11643中文標準交換碼全字庫（全字庫正楷體 Version 11510.1）
 
 此開放資料依政府資料開放授權條款 (Open Government Data License)
