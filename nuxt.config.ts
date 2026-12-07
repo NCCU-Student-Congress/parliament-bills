@@ -9,6 +9,12 @@ export default defineNuxtConfig({
   modules: ['@nuxtjs/tailwindcss'],
   css: ['~/assets/css/main.css'],
   ssr: true, // 確保開啟 SSR
+  vue: {
+    compilerOptions: {
+      // Vue's list of HTML tags predates <search>, so it would otherwise resolve it as a component.
+      isCustomElement: (tag) => tag === 'search',
+    },
+  },
   runtimeConfig: {
     public: {
       // Set by NUXT_PUBLIC_TURNSTILE_SITE_KEY (wrangler.toml [vars] in production). `nuxt dev` does

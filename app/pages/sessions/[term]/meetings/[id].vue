@@ -263,24 +263,14 @@
       dateTo: value.dateTo || '',
     };
   }
-  const filteredBills = computed(() => {
-    const keyword = filters.value.keyword.toLocaleLowerCase('zh-TW');
-    const proposer = filters.value.proposer.toLocaleLowerCase('zh-TW');
-    return orderedMeetingBills.value.filter((bill) => {
+  const filteredBills = computed(() =>
+    orderedMeetingBills.value.filter((bill) => {
       const proposedAt = bill.proposedAt.slice(0, 10);
       if (filters.value.dateFrom && proposedAt < filters.value.dateFrom) return false;
       if (filters.value.dateTo && proposedAt > filters.value.dateTo) return false;
-      if (proposer && !bill.proposerName.toLocaleLowerCase('zh-TW').includes(proposer))
-        return false;
-      return (
-        !keyword ||
-        [bill.subject, bill.description, bill.proposerName, bill.committeeName]
-          .join(' ')
-          .toLocaleLowerCase('zh-TW')
-          .includes(keyword)
-      );
-    });
-  });
+      return matchesBillSearch(bill, filters.value);
+    }),
+  );
 
   function formatDateTime(value) {
     return new Date(value).toLocaleString('zh-TW', {
