@@ -1671,6 +1671,25 @@ export function createProposalRepository(db: D1Database) {
     return proposals[0];
   };
 
+  // Who submitted an agency proposal is kept out of the public proposal.
+  const getProposalSubmitterName = async (id: number) => {
+    const row = await db
+      .prepare(
+        `SELECT users.name
+         FROM proposals
+         INNER JOIN users ON users.id = proposals.proposer_id
+         WHERE proposals.id = ?`,
+      )
+      .bind(id)
+      .first<{ name: string }>();
+
+    if (!row) {
+      throw createError({ statusCode: 404, statusMessage: 'Not Found', message: '找不到指定議案' });
+    }
+
+    return row.name;
+  };
+
   const saveBill = async (input: ProposalInput) => {
     const proposal = normalizeProposalInput(input);
 
@@ -2124,6 +2143,7 @@ export function createProposalRepository(db: D1Database) {
     getSignableBills,
     getBillsByMeeting,
     getBillById,
+    getProposalSubmitterName,
     saveBill,
     updateBill,
     deleteBill,

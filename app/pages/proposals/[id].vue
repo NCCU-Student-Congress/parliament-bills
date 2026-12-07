@@ -291,7 +291,7 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, ref } from 'vue';
+  import { computed, ref, watch } from 'vue';
   import { createError, useFetch, useRoute } from '#app';
   import { CheckIcon, PencilIcon, XMarkIcon } from '@heroicons/vue/24/outline';
   import type { Bill, Committee, ProposalEditableField, Session } from '~~/shared/types/bill';
@@ -345,6 +345,20 @@
     throw createError({ statusCode: 404, statusMessage: 'Not Found', message: '找不到該議案' });
   }
   const isSecretariat = computed(() => authSession.value?.role === 'secretariat_admin');
+  // The public proposal names only the agency; the secretariat also sees who submitted it.
+  const submitterName = ref('');
+  watch(
+    () => (isSecretariat.value && bill.value?.agencyId ? bill.value.id : null),
+    async (proposalId) => {
+      submitterName.value = '';
+      if (!proposalId || import.meta.server) return;
+      const result = await $fetch<{ name: string }>(`/api/proposals/${proposalId}/submitter`).catch(
+        () => null,
+      );
+      if (result && bill.value?.id === proposalId) submitterName.value = result.name;
+    },
+    { immediate: true },
+  );
   const sessions = computed(() => sessionsData.value ?? []);
   const committees = computed(() => committeesData.value ?? []);
   const editingField = ref<ProposalEditableField | null>(null);
@@ -439,6 +453,8 @@
     if (fieldName === 'proposalTypeLabel') return proposalTypeLabels[bill.value.proposalType];
     if (fieldName === 'sessionLabel') return formatTermLabel(bill.value.session);
     if (fieldName === 'proposedAtLabel') return formatDate(bill.value.proposedAt);
+    if (fieldName === 'proposerName' && submitterName.value)
+      return `${bill.value.proposerName}（${submitterName.value}）`;
     if (fieldName === 'meetingTitles')
       return bill.value.meetings.map((meeting) => meeting.title).join('、');
     if (fieldName === 'meetingDates')
