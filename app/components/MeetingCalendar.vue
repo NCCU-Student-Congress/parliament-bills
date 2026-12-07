@@ -5,16 +5,17 @@
     <div
       class="flex flex-col rounded-xl border border-[#dcdce2] bg-white p-4 shadow-[0_10px_40px_rgba(0,0,36,0.06)] sm:p-5 lg:p-4"
     >
-      <div class="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h2 :id="headingId" class="text-xl font-black text-[#12122b]">會議日曆</h2>
+      <!-- When the row is too narrow, only the month controls wrap, leaving 今天 at the top right. -->
+      <div class="mb-2 flex flex-wrap items-center gap-x-2 gap-y-2">
+        <h2 :id="headingId" class="mr-2 text-xl font-black text-[#12122b]">會議日曆</h2>
+        <button
+          type="button"
+          class="ml-auto shrink-0 rounded-full border border-[#dcdce2] px-2.5 py-0.5 text-xs font-bold text-[#5a5a70] transition hover:border-primary hover:text-primary"
+          @click="selectDay(todayKey)"
+        >
+          今天
+        </button>
         <div class="flex items-center gap-1">
-          <button
-            type="button"
-            class="mr-1 shrink-0 rounded-full border border-[#dcdce2] px-2.5 py-0.5 text-xs font-bold text-[#5a5a70] transition hover:border-primary hover:text-primary"
-            @click="selectDay(todayKey)"
-          >
-            今天
-          </button>
           <button
             type="button"
             class="rounded-lg p-1.5 text-[#5a5a70] transition hover:bg-primary-50 hover:text-primary"
