@@ -12,8 +12,8 @@
     </div>
 
     <search class="search-panel mb-8 block">
-      <!-- A plain GET form, so the URL alone runs the same search. -->
-      <form action="/sessions" method="get" @submit.prevent="submitSearch">
+      <!-- Results follow the typing; the URL (also a plain GET of this form) reproduces them. -->
+      <form action="/sessions" method="get" @submit.prevent="applySearchNow">
         <div class="grid gap-4 sm:grid-cols-2">
           <div class="search-field">
             <label for="search-keyword" class="search-label">關鍵字</label>
@@ -29,6 +29,8 @@
               autocorrect="off"
               autocapitalize="none"
               spellcheck="false"
+              @focus="loadBillsOnce"
+              @keydown.enter="onEnter"
             />
           </div>
           <div class="search-field">
@@ -45,26 +47,27 @@
               autocorrect="off"
               autocapitalize="none"
               spellcheck="false"
+              @focus="loadBillsOnce"
+              @keydown.enter="onEnter"
             />
           </div>
         </div>
-        <div class="mt-4 flex flex-wrap gap-3">
-          <button type="submit" class="btn btn-primary">搜尋</button>
-          <NuxtLink v-if="isSearching" to="/sessions" class="btn btn-secondary">清除搜尋</NuxtLink>
+        <div v-if="isSearching" class="mt-4 flex flex-wrap gap-3">
+          <button type="button" class="btn btn-secondary" @click="clearSearch">清除搜尋</button>
         </div>
       </form>
     </search>
 
     <section v-if="isSearching" aria-labelledby="search-results-title">
       <h2 id="search-results-title" class="mb-2 text-xl font-bold text-gray-900">搜尋結果</h2>
-      <p class="mb-5 text-gray-600" aria-live="polite">
-        {{ searchPending ? '搜尋中…' : `符合 ${results.length} 筆議案` }}
+      <p class="mb-5 text-gray-600">
+        {{ searchPending || !billsData ? '搜尋中…' : `符合 ${results.length} 筆議案` }}
       </p>
-      <div v-if="!searchPending && results.length" class="grid gap-4">
+      <div v-if="billsData && results.length" class="grid gap-4">
         <BillCard v-for="bill in results" :key="bill.id" :bill="bill" />
       </div>
       <div
-        v-else-if="!searchPending"
+        v-else-if="billsData && !searchPending"
         class="rounded-lg border border-gray-200 bg-white p-8 text-center text-gray-600"
       >
         找不到符合搜尋條件的議案。
@@ -95,25 +98,35 @@
         尚無已排案的會議。
       </div>
     </template>
+    <p class="sr-only" aria-live="polite">{{ announcement }}</p>
   </div>
 </template>
 
 <script setup>
-  import { computed, reactive, watch } from 'vue';
+  import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
   import { formatTermLabel } from '../../../shared/utils/term';
   import { SITE_CONFIG } from '~/utils/constants.js';
 
   const route = useRoute();
+  const URL_DELAY = 300;
   const queryText = (value) => (Array.isArray(value) ? value[0] : (value ?? '')).toString().trim();
+  const sameSearch = (a, b) => a.q === b.q && a.proposer === b.proposer;
   const search = computed(() => ({
     q: queryText(route.query.q),
     proposer: queryText(route.query.proposer),
   }));
-  const isSearching = computed(() => Boolean(search.value.q || search.value.proposer));
 
+  // Results follow the fields as they are typed; v-model already waits for input-method composition
+  // (注音、倉頡) to finish, so half-typed characters never search.
   const form = reactive({ ...search.value });
-  // Back and forward change the URL, so the fields follow it.
-  watch(search, (value) => Object.assign(form, value));
+  const typed = computed(() => ({ q: form.q.trim(), proposer: form.proposer.trim() }));
+  const isSearching = computed(() => Boolean(typed.value.q || typed.value.proposer));
+
+  // Back and forward change the URL, so the fields follow it. The URL written by the typing itself
+  // is skipped, which keeps a space still being typed from being trimmed away.
+  watch(search, (value) => {
+    if (!sameSearch(value, typed.value)) Object.assign(form, value);
+  });
 
   const [
     { data: meetingsData, pending, error },
@@ -122,15 +135,15 @@
   ] = await Promise.all([
     usePrefetchableFetch('/api/meetings/scheduled'),
     useSessions(),
-    // Every proposal is only needed once someone searches.
+    // Every proposal is only needed once someone searches, or is about to.
     useFetch('/api/bills', { key: 'search-bills', immediate: isSearching.value }),
   ]);
   if (error.value) throw createError(error.value);
   if (sessionsError.value) throw createError(sessionsError.value);
 
-  watch(isSearching, (active) => {
-    if (active && !billsData.value) loadBills();
-  });
+  function loadBillsOnce() {
+    if (!billsData.value && !searchPending.value) loadBills();
+  }
 
   const scheduledSessions = computed(() => {
     const ids = new Set((meetingsData.value ?? []).map((meeting) => meeting.session));
@@ -142,23 +155,57 @@
       .filter(
         (bill) =>
           bill.meetings.length > 0 &&
-          matchesBillSearch(bill, { keyword: search.value.q, proposer: search.value.proposer }),
+          matchesBillSearch(bill, { keyword: typed.value.q, proposer: typed.value.proposer }),
       )
       .sort((a, b) => b.proposedAt.localeCompare(a.proposedAt) || b.id - a.id),
   );
 
-  function submitSearch() {
-    const query = Object.fromEntries(
-      Object.entries({ q: form.q.trim(), proposer: form.proposer.trim() }).filter(
-        ([, value]) => value,
-      ),
-    );
-    return navigateTo({ path: '/sessions', query });
+  // The count is announced once typing pauses rather than on every key.
+  const announcement = ref('');
+  let syncTimer;
+
+  function applySearchNow() {
+    clearTimeout(syncTimer);
+    announcement.value =
+      isSearching.value && billsData.value ? `符合 ${results.value.length} 筆議案` : '';
+    if (sameSearch(search.value, typed.value)) return;
+    const query = Object.fromEntries(Object.entries(typed.value).filter(([, value]) => value));
+    const urlHasSearch = Boolean(search.value.q || search.value.proposer);
+    // Starting a search adds one history entry; refining or clearing it replaces that entry.
+    return navigateTo({ path: '/sessions', query }, { replace: urlHasSearch });
+  }
+
+  watch(typed, () => {
+    if (isSearching.value) loadBillsOnce();
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(applySearchNow, URL_DELAY);
+  });
+  watch(billsData, () => {
+    if (isSearching.value) applySearchNow();
+  });
+  onBeforeUnmount(() => clearTimeout(syncTimer));
+
+  // Enter applies at once and, on touch screens, closes the keyboard so the results show. An Enter
+  // that confirms an input-method candidate is left alone.
+  function onEnter(event) {
+    if (event.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    applySearchNow();
+    if (window.matchMedia('(pointer: coarse)').matches) event.target.blur();
+  }
+
+  function clearSearch() {
+    form.q = '';
+    form.proposer = '';
+    applySearchNow();
+    document.getElementById('search-keyword')?.focus();
   }
 
   usePublicSeo('議案查詢', `查詢${SITE_CONFIG.fullName}歷屆會期、會議與已排案議案。`, '/sessions');
   // Result pages repeat proposals indexed elsewhere, so only the plain page is indexed.
-  useSeoMeta({ robots: () => (isSearching.value ? 'noindex, follow' : 'index, follow') });
+  useSeoMeta({
+    robots: () => (search.value.q || search.value.proposer ? 'noindex, follow' : 'index, follow'),
+  });
 </script>
 
 <style scoped>
